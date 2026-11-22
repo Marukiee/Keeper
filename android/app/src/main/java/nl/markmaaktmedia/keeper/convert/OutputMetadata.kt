@@ -6,7 +6,8 @@ class UltraHdrHeader(val segments: List<ByteArray>, val mpfOffset: Long)
 /**
  * Wat er in de SDR-JPEG komt. De Exif van de camera gaat ongewijzigd mee (datum, GPS, lens, belichting, MakerNote) en het ICC-profiel ook
  * (Display P3 zoals de camera het zet, want de pixels blijven in dat gamut). Weg blijft alles wat bij de HDR hoort: de XMP met `hdrgm` en de
- * container-lijst, de MPF-directory, de gain map zelf, de QTI-debugsegmenten en de Oppo-trailer achter het beeld.
+ * container-lijst, de MPF-directory, de gain map zelf en de QTI-debugsegmenten. De Oppo-trailer achter het beeld komt niet via deze segmenten
+ * maar verkleind achter het hele bestand, zie [OppoTrailerCopy].
  */
 object OutputMetadata {
     fun segments(head: JpegHead): List<ByteArray> = buildList {

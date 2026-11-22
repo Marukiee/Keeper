@@ -15,8 +15,15 @@ object OppoTrailer {
     private const val NAME_MAX = 40
     private const val BLOCK = "master.mode.preset.info"
 
-    /** Naam van de preset, of null als er geen (leesbaar) blok is. [f] mag een groot bestand zijn: alleen de staart wordt gelezen. */
-    fun presetName(f: FileChannel): String? {
+    /** Eén blok uit de index: waar het in het bestand begint ([start]) en hoe lang het is. */
+    class Entry(val name: String, val start: Long, val length: Long, val version: Int)
+
+    /**
+     * De blokken van de trailer, in de volgorde waarin ze in het bestand staan, of null als er geen (leesbare) trailer is. Een blok dat niet
+     * klopt (ontbrekend veld, of buiten het bestand, zoals in een afgeknipte staart) telt niet mee. [f] mag een groot bestand zijn: alleen de
+     * staart wordt gelezen.
+     */
+    fun entries(f: FileChannel): List<Entry>? {
         val size = f.size()
         if (size < 16) return null
         val tail = ByteArray(8)
@@ -34,19 +41,31 @@ object OppoTrailer {
         val json = String(dir, bracket, jsonEnd - bracket, Charsets.UTF_8)
         val dirStart = end - n + bracket
         // De index is een platte lijst van objecten; een regex is genoeg en werkt ook in JVM-tests zonder org.json.
+        val list = ArrayList<Entry>()
         for (obj in Regex("\\{[^{}]*\\}").findAll(json)) {
             val text = obj.value
-            if (Regex("\"name\"\\s*:\\s*\"" + Regex.escape(BLOCK) + "\"").find(text) == null) continue
-            val length = Regex("\"length\"\\s*:\\s*(\\d+)").find(text)?.groupValues?.get(1)?.toLongOrNull() ?: return null
-            val offset = Regex("\"offset\"\\s*:\\s*(\\d+)").find(text)?.groupValues?.get(1)?.toLongOrNull() ?: return null
+            val name = Regex("\"name\"\\s*:\\s*\"([^\"]*)\"").find(text)?.groupValues?.get(1) ?: continue
+            val length = Regex("\"length\"\\s*:\\s*(\\d+)").find(text)?.groupValues?.get(1)?.toLongOrNull() ?: continue
+            val offset = Regex("\"offset\"\\s*:\\s*(\\d+)").find(text)?.groupValues?.get(1)?.toLongOrNull() ?: continue
+            val version = Regex("\"version\"\\s*:\\s*(\\d+)").find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 1
             val start = dirStart - offset
-            if (length < NAME_OFFSET + 2 || start < 0 || start + length > size) return null
-            val block = ByteArray(length.toInt())
-            f.readAt(start, block)
-            return asciiName(block)
+            if (start < 0 || start + length > size) continue
+            list += Entry(name, start, length, version)
         }
-        return null
+        return list.takeIf { it.isNotEmpty() }?.sortedBy { it.start }
     }
+
+    /** Naam van de preset, of null als er geen (leesbaar) blok is. [f] mag een groot bestand zijn: alleen de staart wordt gelezen. */
+    fun presetName(f: FileChannel): String? {
+        val entry = entries(f)?.firstOrNull { it.name == BLOCK } ?: return null
+        if (entry.length < NAME_OFFSET + 2) return null
+        val block = ByteArray(entry.length.toInt())
+        f.readAt(entry.start, block)
+        return asciiName(block)
+    }
+
+    /** Leest [into] vol vanaf [position]. */
+    fun readFully(f: FileChannel, position: Long, into: ByteArray) = f.readAt(position, into)
 
     private fun FileChannel.readAt(position: Long, into: ByteArray) {
         val bb = ByteBuffer.wrap(into)

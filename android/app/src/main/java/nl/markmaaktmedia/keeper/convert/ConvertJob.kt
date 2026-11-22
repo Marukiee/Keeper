@@ -249,11 +249,26 @@ class ConvertJob(private val context: Context, private val prefs: KeeperPrefs, p
             val converter = Converter(log = { android.util.Log.d("KeeperConvert", it) })
             val result = if (settings.keepsHdr) converter.keepHdr(source, out, settings, File(work, "keep-hdr.jpg"), progress, cancelled)
             else converter.convert(source, out, settings, { head, _, _ -> OutputMetadata.segments(head) }, progress, cancelled)
+            appendOppoTrailer(source, out, settings.keepsHdr)
             Written(size, 0, false, resized = result.resized)
         } catch (_: NoGainMapException) {
             ParcelFileDescriptor.AutoCloseInputStream(source.open()).use { copy(it, out, size, progress) }
             Written(size, 0, true)
         }
+
+    /**
+     * De filtergegevens van de camera achter de uitvoer, zodat de Oppo-bewerker het filter nog kent ([OppoTrailerCopy]). Mislukt het, dan blijft de
+     * uitvoer zonder: een geldige foto zonder filterinformatie is beter dan een foto die niet klaar komt.
+     */
+    private fun appendOppoTrailer(source: JpegSource, out: OutputStream, keepsHdr: Boolean) {
+        val trailer = try {
+            ParcelFileDescriptor.AutoCloseInputStream(source.open()).use { OppoTrailerCopy.build(it.channel, keepsHdr, BitmapSrcShrinker) }
+        } catch (e: Exception) {
+            android.util.Log.w("KeeperConvert", "Oppo-trailer niet meegenomen", e)
+            null
+        }
+        if (trailer != null) out.write(trailer)
+    }
 
     /** De JPEG in IFD0 van de DNG naar een tijdelijk bestand en dan als elke andere HDR-JPEG. */
     private fun cameraVersion(id: Long, out: OutputStream, settings: ConvertSettings, cancelled: () -> Boolean, progress: (Float) -> Unit): Written {
