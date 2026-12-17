@@ -63,6 +63,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.launch
 import nl.markmaaktmedia.keeper.R
 import nl.markmaaktmedia.keeper.UiState
@@ -157,7 +159,7 @@ fun GalleryScreen(
     onRemoveOriginals: () -> Unit = {},
 ) {
     // Opruimen: welke dag en welke foto's van die dag. Pas na een bevestiging gaat er iets naar de prullenbak.
-    var cleanup by remember { mutableStateOf<Pair<String, List<Photo>>?>(null) }
+    var cleanup by remember { mutableStateOf<Pair<LocalDate, List<Photo>>?>(null) }
     // De selectie. Leeg zodra je de modus verlaat, en de modus eindigt vanzelf als je de laatste foto uitzet.
     var selecting by remember { mutableStateOf(false) }
     var picked by remember { mutableStateOf<Set<Long>>(emptySet()) }
@@ -173,7 +175,7 @@ fun GalleryScreen(
     BackHandler(enabled = selecting) { endSelecting() }
 
     val shown = remember(state.photos, filter) { state.photos.filter(filter::matches) }
-    val today = remember { LocalDate.now(zone) }
+    val today = rememberToday()
     val todayLabel = stringResource(R.string.day_today)
     val yesterdayLabel = stringResource(R.string.day_yesterday)
     val entries = remember(shown) {
@@ -213,7 +215,7 @@ fun GalleryScreen(
         )
     }
     cleanup?.let { (day, photos) ->
-        CleanupDialog(day, photos, { remove -> cleanup = null; onCleanupTrash(remove) }, { cleanup = null })
+        CleanupDialog(dayLabel(day, today, todayLabel, yesterdayLabel), photos, { remove -> cleanup = null; onCleanupTrash(remove) }, { cleanup = null })
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -260,7 +262,7 @@ fun GalleryScreen(
                     onOpen = onOpen,
                     bounds = bounds,
                     hiddenId = hiddenId,
-                ) { label, photos -> cleanup = label to photos }
+                ) { day, photos -> cleanup = day to photos }
             }
             if (hasPermission && state.photos.isNotEmpty()) {
                 BottomBar(
@@ -366,7 +368,7 @@ private fun PhotoGrid(
     onOpen: (Photo, List<Photo>) -> Unit,
     bounds: TileBounds,
     hiddenId: Long?,
-    onCleanup: (String, List<Photo>) -> Unit,
+    onCleanup: (LocalDate, List<Photo>) -> Unit,
 ) {
     val gridState = rememberLazyGridState()
     // Veegt Mark in de viewer naar een foto die in de galerij niet in beeld is, dan scrolt de lijst mee (zoals in Immich),
@@ -497,7 +499,7 @@ private fun PhotoGrid(
             when (entry) {
                 is Entry.Header -> {
                     val label = dayLabel(entry.day, today, todayLabel, yesterdayLabel)
-                    DayHeader(label, entry.photos, selecting, isPicked, onPick) { onCleanup(label, entry.photos) }
+                    DayHeader(label, entry.photos, selecting, isPicked, onPick) { onCleanup(entry.day, entry.photos) }
                 }
                 is Entry.Cell -> {
                     val photo = entry.photo
@@ -512,6 +514,14 @@ private fun PhotoGrid(
             }
         }
     }
+}
+
+/** De dag van vandaag, opnieuw bekeken als de app vooraan komt: hij staat vaak dagen open, en dan heetten de foto's van gisteren nog "Vandaag". */
+@Composable
+internal fun rememberToday(): LocalDate {
+    var today by remember { mutableStateOf(LocalDate.now(zone)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { today = LocalDate.now(zone) }
+    return today
 }
 
 internal fun dayLabel(day: LocalDate, today: LocalDate, todayLabel: String, yesterdayLabel: String) = when (day) {

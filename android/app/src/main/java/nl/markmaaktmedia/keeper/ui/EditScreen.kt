@@ -39,7 +39,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -67,7 +66,7 @@ fun EditScreen(photos: List<Photo>, onCameraVersion: (Photo, Boolean) -> Unit, o
     val list = remember(photos) { photos.filter { it.status == Status.NeedsEdit || it.status == Status.CameraVersion }.sortedByDescending { it.takenMs } }
     val zone = remember { ZoneId.systemDefault() }
     val days = remember(list) { list.groupBy { Instant.ofEpochMilli(it.takenMs).atZone(zone).toLocalDate() } }
-    val today = remember { LocalDate.now(zone) }
+    val today = rememberToday()
     val todayLabel = stringResource(R.string.day_today)
     val yesterdayLabel = stringResource(R.string.day_yesterday)
 
