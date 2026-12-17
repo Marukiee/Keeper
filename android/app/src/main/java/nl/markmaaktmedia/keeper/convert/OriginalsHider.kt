@@ -10,7 +10,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import nl.markmaaktmedia.keeper.data.KeeperPrefs
 import nl.markmaaktmedia.keeper.scan.MediaScanner
-import nl.markmaaktmedia.keeper.scan.OutputName
 
 /**
  * Het origineel uit de feed halen zodra de uitvoer er is ("Originelen verbergen"). Keeper wist hier nooit zelf iets: het origineel gaat naar de
@@ -50,30 +49,22 @@ class OriginalsHider(private val context: Context, private val prefs: KeeperPref
 
     /**
      * Voor de knop "Originelen opruimen": van elke foto die al klaar is ([OriginalsHiding.eligibleDone], en de RAW's van [OriginalsHiding.eligibleDoneRaw],
-     * te herkennen aan [HideEntry.isRaw]) de uitvoer in de uitvoermap erbij zoeken (de
-     * nieuwste als er meer zijn, bijvoorbeeld een -SDR en een -HDR), zodat [verify] ze net zo kan controleren als wat een run klaarzet. Foto's zonder
-     * uitvoer in MediaStore vallen hier al af.
+     * te herkennen aan [HideEntry.isRaw]) de uitvoer in de uitvoermap erbij zoeken (zie [OriginalsHiding.matchDone]), zodat [verify] ze net zo kan
+     * controleren als wat een run klaarzet. Foto's zonder uitvoer in MediaStore, of met een uitvoer die ook van een andere foto kan zijn, vallen hier al af.
      */
     suspend fun collectDone(photos: List<nl.markmaaktmedia.keeper.scan.Photo>): List<HideEntry> = withContext(Dispatchers.IO) {
-        val eligible = photos.filter { OriginalsHiding.eligibleDone(it) || OriginalsHiding.eligibleDoneRaw(it) }
-        if (eligible.isEmpty()) return@withContext emptyList()
+        if (photos.none { OriginalsHiding.eligibleDone(it) || OriginalsHiding.eligibleDoneRaw(it) }) return@withContext emptyList()
         val output = prefs.outputFolder.first()
         val lightroom = prefs.lightroomFolder.first()
-        val outputs = HashMap<String, Pair<Long, Long>>()
+        val outputs = ArrayList<OutputFile>()
         resolver.query(
-            MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL), arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.SIZE), "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?", arrayOf("$output%"), null,
+            MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL),
+            arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_TAKEN),
+            "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?", arrayOf("$output%"), null,
         )?.use { cur ->
-            while (cur.moveToNext()) {
-                val name = cur.getString(1)?.lowercase() ?: continue
-                val id = cur.getLong(0)
-                if ((outputs[name]?.first ?: -1L) < id) outputs[name] = id to cur.getLong(2)
-            }
+            while (cur.moveToNext()) outputs += OutputFile(cur.getLong(0), cur.getString(1) ?: continue, cur.getLong(2), cur.getLong(3))
         }
-        eligible.mapNotNull { p ->
-            val (name, found) = OutputName.candidates(p.item, lightroom).mapNotNull { n -> outputs[n.lowercase()]?.let { n to it } }.maxByOrNull { it.second.first } ?: return@mapNotNull null
-            val hdr = name.substringBeforeLast('.').endsWith(OutputName.Tag.Hdr.suffix, ignoreCase = true)
-            HideEntry(p.item.id, p.item.name, p.item.size, found.first, found.second, hdr)
-        }
+        OriginalsHiding.matchDone(photos, outputs, lightroom)
     }
 
     /** De bevestiging van Android voor het verbergen van [entries] in één keer; start hem met een `StartIntentSenderForResult`. */

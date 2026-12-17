@@ -1,6 +1,7 @@
 package nl.markmaaktmedia.keeper.convert
 
 import nl.markmaaktmedia.keeper.scan.Classifier
+import nl.markmaaktmedia.keeper.scan.OutputName
 import nl.markmaaktmedia.keeper.scan.Photo
 import nl.markmaaktmedia.keeper.scan.Status
 import kotlin.math.abs
@@ -32,6 +33,9 @@ data class HideEntry(val originalId: Long, val name: String, val originalSize: L
     }
 }
 
+/** Een bestand in de uitvoermap. [takenMs] is 0 als MediaStore er geen opnametijd van heeft. */
+data class OutputFile(val id: Long, val name: String, val size: Long, val takenMs: Long)
+
 /** De regels voor welke originelen verborgen mogen worden. Zuiver, dus op de JVM te testen. */
 object OriginalsHiding {
     /**
@@ -62,6 +66,31 @@ object OriginalsHiding {
      * camera-versie als JPG, dus na het legen van de prullenbak is bewerken vanuit de RAW voorbij. Nooit vanzelf na een run ([eligible]).
      */
     fun eligibleDoneRaw(photo: Photo): Boolean = isDone(photo) && photo.item.isDng
+
+    /**
+     * Voor "Originelen opruimen": van elk klaar origineel uit [photos] dat weg mag de uitvoer uit [outputs], de nieuwste als er meer zijn. "Klaar" gaat op de
+     * bestandsnaam, en twee verschillende foto's kunnen hetzelfde heten (een uit DCIM/Camera en een uit Cshot): dan is er maar een van omgezet en zou de
+     * andere zonder kopie in de prullenbak komen. Daarom telt een uitvoer met een andere opnametijd niet, en blijft een origineel staan als zijn uitvoer ook
+     * van een andere foto kan zijn, tenzij de opnametijd er precies een aanwijst. Een JPG en een RAW van hetzelfde moment blijven zo allebei staan.
+     */
+    fun matchDone(photos: List<Photo>, outputs: List<OutputFile>, lightroomFolder: String): List<HideEntry> {
+        val byName = outputs.groupBy { it.name.lowercase() }
+        // Van alle foto's, ook wat zelf niet weg mag (een favoriet, een RAW die nog niet klaar is): daar kan de uitvoer net zo goed van zijn.
+        val possible = photos.associate { p ->
+            p.item.id to OutputName.candidates(p.item, lightroomFolder).flatMap { byName[it.lowercase()].orEmpty() }.filter { sameMoment(p, it) != false }
+        }
+        return photos.filter { eligibleDone(it) || eligibleDoneRaw(it) }.mapNotNull { p ->
+            val out = possible.getValue(p.item.id).maxByOrNull { it.id } ?: return@mapNotNull null
+            val claims = photos.filter { out in possible.getValue(it.item.id) }
+            if (claims.size > 1 && claims.filter { sameMoment(it, out) == true }.singleOrNull() != p) return@mapNotNull null
+            val hdr = out.name.substringBeforeLast('.').endsWith(OutputName.Tag.Hdr.suffix, ignoreCase = true)
+            HideEntry(p.item.id, p.item.name, p.item.size, out.id, out.size, hdr)
+        }
+    }
+
+    /** Zijn de foto en de uitvoer in dezelfde seconde genomen? Null als een van de twee tijden onbekend is. */
+    private fun sameMoment(photo: Photo, output: OutputFile): Boolean? =
+        if (photo.item.dateTakenMs <= 0 || output.takenMs <= 0) null else photo.item.dateTakenMs / 1000 == output.takenMs / 1000
 
     private fun isDone(photo: Photo) = photo.status == Status.Done && !photo.outputElsewhere && photo.item.relativePath.startsWith("DCIM/") && !photo.item.isFavorite
 

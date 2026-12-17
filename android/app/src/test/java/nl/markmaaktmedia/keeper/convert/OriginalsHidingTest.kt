@@ -101,4 +101,52 @@ class OriginalsHidingTest {
         assertFalse(OriginalsHiding.eligibleDone(photo(path = "Pictures/AdobeLightroom/", status = Status.Done)))
         assertFalse(OriginalsHiding.eligibleDone(photo(path = "Pictures/Keeper/", status = Status.Done)))
     }
+
+    // ---- welke uitvoer hoort bij welk origineel ----
+
+    private fun done(id: Long, name: String, taken: Long, path: String = "DCIM/Camera/", favorite: Boolean = false, status: Status = Status.Done) =
+        Photo(MediaItem(id, name, path, 5_000_000, 1_000, taken, 4000, 3000, if (name.endsWith(".dng")) "image/x-adobe-dng" else "image/jpeg", favorite), status, hdr = true)
+
+    private fun matched(photos: List<Photo>, vararg outputs: OutputFile) =
+        OriginalsHiding.matchDone(photos, outputs.toList(), "Pictures/AdobeLightroom/").map { it.originalId to it.outputId }
+
+    @Test fun `bij een klaar origineel hoort de nieuwste uitvoer, en hdr volgt uit de naam`() {
+        val photo = done(1, "A.jpg", 10_000)
+        val entries = OriginalsHiding.matchDone(listOf(photo), listOf(OutputFile(7, "a-sdr.JPG", 70, 10_000), OutputFile(8, "A-HDR.jpg", 80, 10_400), OutputFile(9, "B.jpg", 90, 10_000)), "x/")
+        assertEquals(listOf(HideEntry(1, "A.jpg", 5_000_000, 8, 80, true)), entries)
+        assertEquals(emptyList<Pair<Long, Long>>(), matched(listOf(photo)))
+        // Zonder opnametijd van de uitvoer of van het origineel blijft het bij de naam, zolang maar een foto zo heet.
+        assertEquals(listOf(1L to 8L), matched(listOf(photo), OutputFile(8, "A-HDR.jpg", 80, 0)))
+        assertEquals(listOf(2L to 8L), matched(listOf(done(2, "A.jpg", 0)), OutputFile(8, "A-HDR.jpg", 80, 10_000)))
+    }
+
+    @Test fun `een andere foto met dezelfde naam blijft staan`() {
+        val converted = done(1, "A.jpg", 10_000); val other = done(2, "A.jpg", 55_000, "DCIM/Camera/Cshot/x/")
+        assertEquals(listOf(1L to 8L), matched(listOf(converted, other), OutputFile(8, "A-HDR.jpg", 80, 10_900)))
+        // Ook als de foto die wel is omgezet al van de telefoon is.
+        assertEquals(emptyList<Pair<Long, Long>>(), matched(listOf(other), OutputFile(8, "A-HDR.jpg", 80, 10_900)))
+    }
+
+    @Test fun `is niet te zien van welke foto de uitvoer is, dan blijven ze allemaal staan`() {
+        val unknown = OutputFile(8, "A-HDR.jpg", 80, 0)
+        val a = done(1, "A.jpg", 10_000); val b = done(2, "A.jpg", 55_000, "DCIM/Camera/Cshot/x/")
+        assertEquals(emptyList<Pair<Long, Long>>(), matched(listOf(a, b), unknown))
+        // Een favoriet gaat zelf nooit weg, maar kan wel de foto zijn waar de uitvoer van komt.
+        assertEquals(emptyList<Pair<Long, Long>>(), matched(listOf(a, b.copy(item = b.item.copy(isFavorite = true))), unknown))
+        // Is van een van de twee de tijd bekend en gelijk, dan is die het.
+        assertEquals(listOf(1L to 8L), matched(listOf(a, done(3, "A.jpg", 0, "DCIM/Camera/Cshot/x/")), OutputFile(8, "A-HDR.jpg", 80, 10_000)))
+    }
+
+    @Test fun `een JPG en een RAW van hetzelfde moment met een uitvoer blijven allebei staan`() {
+        val jpg = done(1, "X.jpg", 10_000); val raw = done(2, "X.dng", 10_000)
+        assertEquals(emptyList<Pair<Long, Long>>(), matched(listOf(jpg, raw), OutputFile(8, "X-HDR.jpg", 80, 10_000)))
+        // Ook als de RAW zelf niet als klaar telt.
+        assertEquals(emptyList<Pair<Long, Long>>(), matched(listOf(jpg, done(2, "X.dng", 10_000, status = Status.NeedsEdit)), OutputFile(8, "X-HDR.jpg", 80, 10_000)))
+        assertEquals(listOf(2L to 8L), matched(listOf(raw), OutputFile(8, "X-HDR.jpg", 80, 10_000)))
+    }
+
+    @Test fun `elk van twee foto's met dezelfde naam vindt zijn eigen uitvoer`() {
+        val a = done(1, "A.jpg", 10_000); val b = done(2, "A.jpg", 55_000, "DCIM/Camera/Cshot/x/")
+        assertEquals(listOf(1L to 8L, 2L to 9L), matched(listOf(a, b), OutputFile(8, "A-HDR.jpg", 80, 10_000), OutputFile(9, "A.jpg", 90, 55_000)))
+    }
 }
