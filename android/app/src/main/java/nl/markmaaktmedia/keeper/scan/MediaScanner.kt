@@ -88,17 +88,21 @@ class MediaScanner(private val context: Context, private val prefs: KeeperPrefs)
         return out
     }
 
-    /** Wat er in de uitvoermap staat, en welke van [known] (kopieën die Keeper maakte) nog ergens anders staan. De prullenbak telt niet mee: die slaat MediaStore over. */
+    /**
+     * Wat er in de uitvoermap staat, en welke van [known] (kopieën die Keeper maakte) nog ergens anders staan. De prullenbak telt niet mee: die van Android slaat
+     * MediaStore zelf over, en een galerij die weggegooide foto's in een verborgen map bewaart valt af op die map ([VISIBLE]).
+     */
     private fun outputs(folder: String, known: Set<Long>): List<Output> {
         val out = ArrayList<Output>()
         fun read(selection: String, args: Array<String>?, inFolder: Boolean) {
-            context.contentResolver.query(files, arrayOf(C._ID, C.DISPLAY_NAME, C.DATE_TAKEN), selection, args, null)?.use {
+            context.contentResolver.query(files, arrayOf(C._ID, C.DISPLAY_NAME, C.DATE_TAKEN), "$selection AND $VISIBLE", args, null)?.use {
                 while (it.moveToNext()) out += Output(it.getLong(0), it.getString(1) ?: continue, it.getLong(2), inFolder)
             }
         }
         read("${C.RELATIVE_PATH} LIKE ?", arrayOf("$folder%"), true)
         val found = out.map { it.id }.toSet()
-        (known - found).chunked(500).forEach { ids -> read("${C._ID} IN (${ids.joinToString(",")})", null, false) }
+        // Lukt het zoeken naar verplaatste kopieën niet, dan tellen die als weg; de app moet er niet op stuklopen.
+        runCatching { (known - found).chunked(500).forEach { ids -> read("${C._ID} IN (${ids.joinToString(",")})", null, false) } }
         return out
     }
 
@@ -190,6 +194,9 @@ class MediaScanner(private val context: Context, private val prefs: KeeperPrefs)
         private val PROJECTION = arrayOf(
             "_id", C.DISPLAY_NAME, C.RELATIVE_PATH, C.SIZE, C.DATE_ADDED, C.DATE_TAKEN, C.WIDTH, C.HEIGHT, C.MIME_TYPE, C.IS_FAVORITE,
         )
+
+        /** Geen verborgen mappen en niets onder Android/: daar bewaart een app hooguit wat je al hebt weggegooid. */
+        private const val VISIBLE = "${C.RELATIVE_PATH} NOT LIKE '.%' AND ${C.RELATIVE_PATH} NOT LIKE '%/.%' AND ${C.RELATIVE_PATH} NOT LIKE 'Android/%'"
 
         fun imageUri(id: Long): Uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
     }
