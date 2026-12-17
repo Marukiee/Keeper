@@ -244,6 +244,7 @@
     <string name="settings_hide_originals_warn">Without Keep HDR, the original\'s HDR is gone once it leaves the trash: Immich only backs up the Keeper folder. And while the original is in the trash, you cannot convert that photo again in Keeper or give it another HDR strength; restore it from the trash first.</string>
     <string name="settings_manage_media">Hide without asking</string>
     <string name="settings_manage_media_sub">Give Keeper media management access and Android does not have to ask every time. You turn that on yourself in the system settings.</string>
+    <string name="settings_manage_media_missing">This phone has no settings screen for media management access</string>
     <string name="hdr_strength_percent">%1$d%%</string>
     <string name="hdr_strength_sdr">SDR</string>
     <string name="hdr_strength_hdr">HDR</string>

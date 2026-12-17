@@ -201,7 +201,12 @@ internal fun ConvertPage(onBack: () -> Unit, contentPadding: PaddingValues) {
             if (hideOriginals && !canManage) ActionRow(
                 2, rows, KeeperIcons.OpenInNew, stringResource(R.string.settings_manage_media), stringResource(R.string.settings_manage_media_sub),
                 onClick = {
-                    context.startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_MANAGE_MEDIA, android.net.Uri.parse("package:${context.packageName}")))
+                    // Niet elke telefoon heeft dit scherm, zegt Android zelf; zonder deze vangst sluit de app dan.
+                    try {
+                        context.startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_MANAGE_MEDIA, android.net.Uri.parse("package:${context.packageName}")))
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        android.widget.Toast.makeText(context, R.string.settings_manage_media_missing, android.widget.Toast.LENGTH_SHORT).show()
+                    }
                 },
             )
         }
