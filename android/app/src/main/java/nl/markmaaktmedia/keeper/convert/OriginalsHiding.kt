@@ -49,11 +49,11 @@ object OriginalsHiding {
 
     /**
      * Mag het origineel van een foto die al klaar is op verzoek naar de prullenbak ("Originelen opruimen")? Dezelfde smalle regels als [eligible], zonder dat het
-     * een hele run hoeft te zijn: alleen camera-JPG's uit DCIM die geen favoriet zijn, nooit een RAW, Lightroom-export of Galerij-bewerking. Of de uitvoer er echt
-     * is en klopt, controleert [OriginalsHider.verify] vlak voor het verbergen.
+     * een hele run hoeft te zijn: alleen camera-JPG's uit DCIM die geen favoriet zijn, nooit een RAW, Lightroom-export of Galerij-bewerking, en niet als de uitvoer
+     * niet meer in de map staat. Of die er echt is en klopt, controleert [OriginalsHider.verify] vlak voor het verbergen.
      */
     fun eligibleDone(photo: Photo): Boolean =
-        photo.status == Status.Done &&
+        photo.status == Status.Done && !photo.outputGone &&
             photo.item.isJpeg && !photo.item.isDng &&
             photo.item.relativePath.startsWith("DCIM/") &&
             !Classifier.isGalleryEdit(photo.item.name) &&

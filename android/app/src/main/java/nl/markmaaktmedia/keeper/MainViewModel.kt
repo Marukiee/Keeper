@@ -8,11 +8,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import nl.markmaaktmedia.keeper.convert.Resolution
 import nl.markmaaktmedia.keeper.scan.Classifier
+import nl.markmaaktmedia.keeper.scan.DoneLedger
 import nl.markmaaktmedia.keeper.scan.JpegQuality
 import nl.markmaaktmedia.keeper.scan.Photo
 import nl.markmaaktmedia.keeper.scan.Snapshot
@@ -33,12 +36,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * De keuzes van Mark liggen los van de scan: een veeg of een knop rekent alleen opnieuw, scant niet opnieuw. Dat rekenen gebeurt
      * buiten de hoofdthread, zodat een tik niet wacht op het doorlopen van alle foto's.
      */
-    val state: StateFlow<UiState> = combine(snapshot, graph.prefs.skipped, graph.prefs.cameraVersion, graph.prefs.rejected, sizeEstimate()) { snap, skipped, kept, rejected, estimate ->
+    val state: StateFlow<UiState> = combine(snapshot, choices(), sizeEstimate()) { snap, choices, estimate ->
         if (snap == null) UiState() else {
-            val photos = Classifier.classify(snap.items, snap.probes, skipped, kept, snap.doneNames, snap.lightroomFolder, rejected)
+            val photos = Classifier.classify(snap.items, snap.probes, choices.skipped, choices.kept, snap.doneNames, snap.lightroomFolder, choices.rejected, choices.done)
             UiState(false, photos, Classifier.summarize(photos, estimate.bitsPerPixel, estimate.autoResolution, estimate.keepsHdr), snap.sinceMs)
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, UiState())
+
+    private class Choices(val skipped: Set<String>, val kept: Set<String>, val rejected: Set<String>, val done: Set<String>)
+
+    private fun choices() = combine(graph.prefs.skipped, graph.prefs.cameraVersion, graph.prefs.rejected, graph.prefs.done, ::Choices)
 
     private class SizeEstimate(val bitsPerPixel: Double, val keepsHdr: (Photo) -> Boolean, val autoResolution: Boolean = false)
 
@@ -51,7 +58,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     ) { estimate, resolution -> SizeEstimate(estimate.bitsPerPixel, estimate.keepsHdr, Resolution.of(resolution) == Resolution.Auto) }
 
     fun refresh() {
-        viewModelScope.launch { snapshot.value = graph.scanner.scan() }
+        viewModelScope.launch {
+            val snap = graph.scanner.scan()
+            snapshot.value = snap
+            // Wat nu in de uitvoermap staat onthouden, zodat het klaar blijft als het bestand daar later bewerkt, verplaatst of weggehaald wordt.
+            val kept = graph.prefs.cameraVersion.first()
+            graph.prefs.rememberDone(withContext(Dispatchers.Default) { DoneLedger.fromFolder(snap, kept) })
+        }
     }
 
     /** Zet foto's aan (gaan mee) of uit. Wat niet te kiezen is, blijft zoals het is. */

@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import nl.markmaaktmedia.keeper.ui.theme.Appearance
 import nl.markmaaktmedia.keeper.ui.theme.ColourSeed
@@ -29,6 +30,7 @@ class KeeperPrefs(private val context: Context) {
         val skipped = stringSetPreferencesKey("skipped")
         val cameraVersion = stringSetPreferencesKey("camera_version")
         val rejected = stringSetPreferencesKey("rejected")
+        val done = stringSetPreferencesKey("done")
         val since = longPreferencesKey("since_ms")
         val outputFolder = stringPreferencesKey("output_folder")
         val lightroomFolder = stringPreferencesKey("lightroom_folder")
@@ -66,7 +68,15 @@ class KeeperPrefs(private val context: Context) {
         it[K.cameraVersion] = if (use) now + name else now - name
     }
 
-    /** Alles wat later is toegevoegd telt als nieuw. Standaard zeven dagen terug, na een gelukte run het eindmoment. */
+    /** Wat al eens is klaargemaakt, als regels van [nl.markmaaktmedia.keeper.scan.DoneLedger]. Blijft staan als de uitvoer verdwijnt of een andere naam krijgt. */
+    val done: Flow<Set<String>> = data.map { it[K.done] ?: emptySet() }.distinctUntilChanged()
+    suspend fun rememberDone(keys: Set<String>) {
+        if (!done.first().containsAll(keys)) edit { it[K.done] = (it[K.done] ?: emptySet()) + keys }
+    }
+    /** Alles vergeten: klaar is dan weer alleen wat in de uitvoermap staat. */
+    suspend fun forgetDone() = edit { it.remove(K.done) }
+
+    /** Alles wat later is toegevoegd telt als nieuw. Zeven dagen terug, tenzij er een datum is opgeslagen (dat doet nu niets in de app). */
     val sinceMs: Flow<Long> = data.map { it[K.since] ?: defaultSince }
     suspend fun setSinceMs(ms: Long) = edit { it[K.since] = ms }
 

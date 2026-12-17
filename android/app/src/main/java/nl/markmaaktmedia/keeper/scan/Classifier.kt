@@ -26,6 +26,8 @@ object Classifier {
         doneNames: Set<String>,
         lightroomFolder: String,
         rejected: Set<String> = emptySet(),
+        /** Wat al eerder is klaargemaakt, ook als de uitvoer er niet meer staat (regels van [DoneLedger]). */
+        remembered: Set<String> = emptySet(),
     ): List<Photo> {
         val live = items.filterNot(::isIgnored)
         val inLightroom = { i: MediaItem -> i.relativePath.startsWith(lightroomFolder, ignoreCase = true) }
@@ -38,9 +40,11 @@ object Classifier {
             val hdr = probes[item.id]?.hasGainMap == true
             val lightroom = inLightroom(item)
             val galleryCopy = isGalleryEdit(item.name)
-            // Klaar is de omgekeerde vraag van de naam in de uitvoermap (zie OutputName), met of zonder `-SDR`. Een DNG telt alleen als hij bewaard is:
-            // die naam kan ook van een JPG komen.
-            val isDone = OutputName.candidates(item, lightroomFolder).any { it.lowercase() in done } && (!item.isDng || item.name in kept)
+            // Klaar is de omgekeerde vraag van de naam in de uitvoermap (zie OutputName), met of zonder `-SDR`. Een DNG telt daarbij alleen als hij bewaard is:
+            // die naam kan ook van een JPG komen. Daarnaast telt wat Keeper zelf onthield (DoneLedger); dat gaat over precies dit bestand, dus ook een DNG
+            // blijft dan klaar, bewaard of niet.
+            val inFolder = OutputName.candidates(item, lightroomFolder).any { it.lowercase() in done }
+            val isDone = (inFolder && (!item.isDng || item.name in kept)) || DoneLedger.key(item) in remembered
             val isOriginal = !isDone && !lightroom && !galleryCopy
             // Is er van dit origineel een bewerking? Een Lightroom-export met dezelfde naam, of een Galerij-kopie met dezelfde opnametijd.
             val editIds = when {
@@ -72,7 +76,7 @@ object Classifier {
                 item.isJpeg -> Status.NotKept
                 else -> return@mapNotNull null
             }
-            Photo(item, status, hdr, item.name in rejected, edit, editIds, markedKept = isDone && item.name in kept)
+            Photo(item, status, hdr, item.name in rejected, edit, editIds, markedKept = isDone && item.name in kept, outputGone = isDone && !inFolder)
         }.sortedByDescending { it.item.dateTakenMs.takeIf { t -> t > 0 } ?: it.item.dateAddedMs }
     }
 

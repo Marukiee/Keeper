@@ -69,6 +69,11 @@ data class Photo(
      * bewaren of niet bewaren: dat is alleen een keuze die zichtbaar blijft, er wordt niets opnieuw omgezet (dat is "nieuwe versie maken").
      */
     val markedKept: Boolean = false,
+    /**
+     * Alleen bij [Status.Done]: klaar volgens [DoneLedger], maar er staat geen uitvoer onder de eigen naam meer in de map (bewerkt, verplaatst of
+     * verwijderd). De foto gaat niet vanzelf nog een keer mee; opnieuw klaarmaken kan in het menu van de viewer.
+     */
+    val outputGone: Boolean = false,
 ) {
     /** Gaat mee naar de uitvoermap. */
     val goesAlong get() = status in ALONG

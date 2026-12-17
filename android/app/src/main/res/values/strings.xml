@@ -114,6 +114,7 @@
     <string name="viewer_more">More</string>
     <string name="viewer_convert_one">Convert only this photo</string>
     <string name="viewer_convert_again">Make a new version</string>
+    <string name="viewer_convert_redo">Convert again</string>
     <string name="tile_kept">Kept</string>
     <string name="tile_discarded">Not kept</string>
 
@@ -244,6 +245,11 @@
     <string name="settings_hide_originals_warn">Without Keep HDR, the original\'s HDR is gone once it leaves the trash: Immich only backs up the Keeper folder. And while the original is in the trash, you cannot convert that photo again in Keeper or give it another HDR strength; restore it from the trash first.</string>
     <string name="settings_manage_media">Hide without asking</string>
     <string name="settings_manage_media_sub">Give Keeper media management access and Android does not have to ask every time. You turn that on yourself in the system settings.</string>
+    <string name="settings_forget_done">Forget converted photos</string>
+    <string name="settings_forget_done_sub">Keeper remembers what it already converted, even when you edit, move or delete the copy. Start over here.</string>
+    <string name="forget_done_title">Forget what is done?</string>
+    <string name="forget_done_body">Photos you kept whose copy is no longer in the Keeper folder go along again with the next conversion. Nothing is deleted.</string>
+    <string name="forget_done_confirm">Forget</string>
     <string name="hdr_strength_percent">%1$d%%</string>
     <string name="hdr_strength_sdr">SDR</string>
     <string name="hdr_strength_hdr">HDR</string>

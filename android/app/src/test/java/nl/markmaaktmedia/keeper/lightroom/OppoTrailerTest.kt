@@ -50,6 +50,25 @@ class OppoTrailerTest {
         assertNull(read(File.createTempFile("keeper-tiny", ".jpg").apply { deleteOnExit(); writeBytes(ByteArray(5)) }))
     }
 
+    private fun look(f: File) = RandomAccessFile(f, "r").use { OppoTrailer.lookName(it.channel) }
+    private fun filterBlock(lut: String) = ByteArray(216).also { lut.toByteArray().copyInto(it, 28) }
+
+    @Test fun `een bestand zonder trailer zegt niets over de look`() {
+        // Een Lightroom-export of een kopie uit de Galerij: niet hetzelfde als een foto zonder look.
+        assertNull(look(File.createTempFile("keeper-plain", ".jpg").apply { deleteOnExit(); writeBytes(ByteArray(500) { 7 }) }))
+    }
+
+    @Test fun `een trailer zonder filter is een foto zonder look`() {
+        assertEquals("", look(fakeJpeg(listOf("capture.mode" to "master\u0000".toByteArray(), "private.emptyspace" to ByteArray(4)))))
+        assertEquals("", look(fakeJpeg(listOf("filter.info" to filterBlock("")))))
+    }
+
+    @Test fun `het presetblok gaat voor en een onbekend filter blijft onbekend`() {
+        assertEquals("Fresh", look(fakeJpeg(listOf("filter.info" to filterBlock("ccd_base_warm.bin"), "master.mode.preset.info" to presetBlock("Fresh")))))
+        assertEquals("Warm flash", look(fakeJpeg(listOf("filter.info" to filterBlock("ccd_base_warm.bin")))))
+        assertNull(look(fakeJpeg(listOf("filter.info" to filterBlock("iets_anders.bin")))))
+    }
+
     @Test fun `leeg presetblok geeft null`() {
         assertNull(read(fakeJpeg(listOf("master.mode.preset.info" to ByteArray(496)))))
     }
@@ -57,10 +76,17 @@ class OppoTrailerTest {
 
 /** De staart van echte camera-JPG's van de Find X9 Ultra (alleen de laatste kilobytes: index, presetblok en wat ernaast ligt). */
 class OppoTrailerRealTest {
-    private fun read(name: String): String? {
+    private fun <T> open(name: String, block: (java.nio.channels.FileChannel) -> T): T {
         val bytes = javaClass.getResourceAsStream("/$name")!!.readBytes()
         val f = File.createTempFile("keeper-real", ".bin").apply { deleteOnExit(); writeBytes(bytes) }
-        return RandomAccessFile(f, "r").use { OppoTrailer.presetName(it.channel) }
+        return RandomAccessFile(f, "r").use { block(it.channel) }
+    }
+    private fun read(name: String) = open(name, OppoTrailer::presetName)
+
+    @Test fun `een foto uit de gewone modus heeft geen presetblok maar wel een filter`() {
+        assertNull(read("oppo-trailer-gewone-modus.bin"))
+        assertEquals("Warm flash", open("oppo-trailer-gewone-modus.bin", OppoTrailer::lookName))
+        assertEquals("Fresh", open("oppo-trailer-fresh.bin", OppoTrailer::lookName))
     }
 
     @Test fun `echte trailers geven de presetnaam`() {

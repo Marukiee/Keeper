@@ -38,6 +38,7 @@ import nl.markmaaktmedia.keeper.ui.components.ActionRow
 import nl.markmaaktmedia.keeper.ui.components.ContentRow
 import nl.markmaaktmedia.keeper.ui.components.HdrStrengthSlider
 import nl.markmaaktmedia.keeper.ui.components.InfoRow
+import nl.markmaaktmedia.keeper.ui.components.KeeperConfirmDialog
 import nl.markmaaktmedia.keeper.ui.components.SectionHeader
 import nl.markmaaktmedia.keeper.ui.components.SegmentedPillRow
 import nl.markmaaktmedia.keeper.ui.components.NoteRow
@@ -137,6 +138,8 @@ internal fun ConvertPage(onBack: () -> Unit, contentPadding: PaddingValues) {
     var canManage by remember { mutableStateOf(hider.canManageMedia) }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { canManage = hider.canManageMedia }
 
+    var askForget by remember { mutableStateOf(false) }
+
     val savedStrength by prefs.hdrStrength.collectAsState(initial = 100)
     // Tijdens het schuiven telt de schuif zelf; opgeslagen wordt bij loslaten.
     var strength by remember(savedStrength) { mutableIntStateOf(savedStrength) }
@@ -205,6 +208,14 @@ internal fun ConvertPage(onBack: () -> Unit, contentPadding: PaddingValues) {
                 },
             )
         }
+        SettingsGroup {
+            ActionRow(0, 1, KeeperIcons.Refresh, stringResource(R.string.settings_forget_done), stringResource(R.string.settings_forget_done_sub), onClick = { askForget = true })
+        }
+        if (askForget) KeeperConfirmDialog(
+            title = stringResource(R.string.forget_done_title), body = stringResource(R.string.forget_done_body),
+            confirmLabel = stringResource(R.string.forget_done_confirm), cancelLabel = stringResource(R.string.cleanup_cancel),
+            onConfirm = { scope.launch { prefs.forgetDone() } }, onDismiss = { askForget = false },
+        )
     }
 }
 

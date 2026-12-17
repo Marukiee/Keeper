@@ -332,9 +332,16 @@ fun ViewerScreen(
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     val asked = current
                     DropdownMenuItem(
-                        text = { Text(stringResource(if (asked.status == Status.Done) R.string.viewer_convert_again else R.string.viewer_convert_one)) },
-                        // Alleen wat HDR-naar-SDR kan: een JPG met gain map of de camera-versie van een RAW.
-                        enabled = !converting && (asked.hdr || asked.item.isDng),
+                        text = {
+                            Text(stringResource(when {
+                                asked.outputGone -> R.string.viewer_convert_redo
+                                asked.status == Status.Done -> R.string.viewer_convert_again
+                                else -> R.string.viewer_convert_one
+                            }))
+                        },
+                        // Alleen wat HDR-naar-SDR kan: een JPG met gain map of de camera-versie van een RAW. Is de uitvoer weg, dan ook wat gekopieerd wordt:
+                        // dit is dan de enige weg terug naar de map.
+                        enabled = !converting && (asked.hdr || asked.item.isDng || asked.outputGone),
                         onClick = { menuOpen = false; onConvertOne(asked) },
                     )
                     DropdownMenuItem(

@@ -4,14 +4,18 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.MediaStore
+import android.provider.MediaStore.MediaColumns as C
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import java.io.File
 import java.io.FileInputStream
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import nl.markmaaktmedia.keeper.R
+import nl.markmaaktmedia.keeper.graph
 import nl.markmaaktmedia.keeper.scan.MediaScanner
 import nl.markmaaktmedia.keeper.scan.Photo
 
@@ -33,14 +37,18 @@ object LookLauncher {
      */
     class Guess(val preset: LookPreset?, val oppoName: String?, val missing: String? = null)
 
-    /** Welke preset hoort bij deze RAW? De naam staat niet in een DNG, dus kijken we naar de camera-JPG's die er kort naast zijn genomen. */
+    /**
+     * Welke preset hoort bij deze RAW? De naam staat niet in een DNG, dus kijken we naar de camera-JPG's die er kort naast zijn genomen, en naar wat Keeper
+     * daarvan maakte: is het origineel opgeruimd, dan weet de uitvoer het nog. Een bestand dat niets over de look zegt (een Lightroom-export van dezelfde RAW,
+     * een kopie uit de Galerij) telt niet mee; het telde eerst als "geen preset" en won dan ook nog, want het heeft dezelfde opnametijd.
+     */
     suspend fun guess(context: Context, photo: Photo, all: List<Photo>): Guess = withContext(Dispatchers.IO) {
         val t = photo.takenMs
-        val neighbours = all.asSequence()
-            .filter { it.item.isJpeg && abs(it.takenMs - t) <= PresetGuess.WINDOW_MS }
-            .sortedBy { abs(it.takenMs - t) }
+        val jpegs = all.filter { it.item.isJpeg && abs(it.takenMs - t) <= PresetGuess.WINDOW_MS }.map { it.item.id to it.takenMs } + outputsNear(context, t)
+        val neighbours = jpegs.asSequence()
+            .sortedBy { (_, taken) -> abs(taken - t) }
+            .mapNotNull { (id, taken) -> lookNameOf(context, id)?.let { PresetGuess.Neighbour(taken, it.ifEmpty { null }) } }
             .take(6)
-            .mapNotNull { jpeg -> presetNameOf(context, jpeg)?.let { PresetGuess.Neighbour(jpeg.takenMs, it.ifEmpty { null }) } }
             .toList()
         val name = PresetGuess.decide(t, neighbours) ?: return@withContext Guess(null, null)
         if (name.isEmpty()) return@withContext Guess(null, "")
@@ -48,10 +56,22 @@ object LookLauncher {
         if (preset != null && preset in LookPreset.available(context)) Guess(preset, name) else Guess(null, name, missing = name)
     }
 
-    /** De presetnaam uit de trailer van [jpeg], "" als er geen preset was, null als het bestand niet te lezen is. */
-    private fun presetNameOf(context: Context, jpeg: Photo): String? = try {
-        context.contentResolver.openFileDescriptor(MediaScanner.imageUri(jpeg.item.id), "r")?.use { pfd ->
-            FileInputStream(pfd.fileDescriptor).use { OppoTrailer.presetName(it.channel).orEmpty() }
+    /** De JPG's in de uitvoermap die binnen [PresetGuess.WINDOW_MS] van [t] zijn genomen: id en opnametijd. */
+    private suspend fun outputsNear(context: Context, t: Long): List<Pair<Long, Long>> {
+        val folder = context.graph.prefs.outputFolder.first()
+        return try {
+            context.contentResolver.query(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI, arrayOf(C._ID, C.DATE_TAKEN),
+                "${C.RELATIVE_PATH} LIKE ? AND ${C.MIME_TYPE} = 'image/jpeg' AND ${C.DATE_TAKEN} BETWEEN ? AND ?",
+                arrayOf("$folder%", (t - PresetGuess.WINDOW_MS).toString(), (t + PresetGuess.WINDOW_MS).toString()), null,
+            )?.use { c -> buildList { while (c.moveToNext()) add(c.getLong(0) to c.getLong(1)) } }.orEmpty()
+        } catch (_: Exception) { emptyList() }
+    }
+
+    /** De look uit de trailer van de JPG met dit id (zie [OppoTrailer.lookName]); null als het bestand er niets over zegt of niet te lezen is. */
+    private fun lookNameOf(context: Context, id: Long): String? = try {
+        context.contentResolver.openFileDescriptor(MediaScanner.imageUri(id), "r")?.use { pfd ->
+            FileInputStream(pfd.fileDescriptor).use { OppoTrailer.lookName(it.channel) }
         }
     } catch (_: Exception) { null }
 

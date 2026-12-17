@@ -112,6 +112,7 @@
     <string name="viewer_more">Meer</string>
     <string name="viewer_convert_one">Alleen deze foto omzetten</string>
     <string name="viewer_convert_again">Nieuwe versie maken</string>
+    <string name="viewer_convert_redo">Opnieuw omzetten</string>
     <string name="tile_kept">Bewaard</string>
     <string name="tile_discarded">Niet bewaard</string>
 
@@ -242,6 +243,11 @@
     <string name="settings_hide_originals_warn">Zonder HDR behouden is de HDR van het origineel weg zodra het uit de prullenbak verdwijnt: Immich bewaart alleen de Keeper-map. En zolang het origineel in de prullenbak staat, kun je die foto in Keeper niet opnieuw omzetten of een andere HDR-sterkte geven; zet hem eerst terug uit de prullenbak.</string>
     <string name="settings_manage_media">Zonder bevestiging verbergen</string>
     <string name="settings_manage_media_sub">Geef Keeper toegang tot mediabeheer, dan hoeft Android niet elke keer te vragen. Dat zet je zelf aan in de systeeminstellingen.</string>
+    <string name="settings_forget_done">Omgezette foto\'s vergeten</string>
+    <string name="settings_forget_done_sub">Keeper onthoudt wat al is omgezet, ook als je de kopie bewerkt, verplaatst of verwijdert. Hier begin je opnieuw.</string>
+    <string name="forget_done_title">Vergeten wat klaar is?</string>
+    <string name="forget_done_body">Bewaarde foto\'s waarvan de kopie niet meer in de Keeper-map staat, gaan bij de volgende omzetting weer mee. Er wordt niets verwijderd.</string>
+    <string name="forget_done_confirm">Vergeten</string>
     <string name="hdr_strength_percent">%1$d%%</string>
     <string name="hdr_strength_sdr">SDR</string>
     <string name="hdr_strength_hdr">HDR</string>

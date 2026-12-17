@@ -14,6 +14,14 @@ object OppoTrailer {
     private const val NAME_OFFSET = 236
     private const val NAME_MAX = 40
     private const val BLOCK = "master.mode.preset.info"
+    private const val FILTER = "filter.info"
+    private const val LUT_OFFSET = 28
+
+    /**
+     * Van welk filterbestand de presetnaam bekend is. Alleen wat gemeten is: JPG's uit de Master-modus met "Warm flash" noemen dit bestand in
+     * `filter.info`, en foto's uit de gewone modus noemen hetzelfde bestand zonder presetblok (gezien op 2026-12-03).
+     */
+    private val PRESET_OF_LUT = mapOf("ccd_base_warm.bin" to "Warm flash")
 
     /** Eén blok uit de index: waar het in het bestand begint ([start]) en hoe lang het is. */
     class Entry(val name: String, val start: Long, val length: Long, val version: Int)
@@ -64,6 +72,20 @@ object OppoTrailer {
         return asciiName(block)
     }
 
+    /**
+     * Welke look deze foto volgens zijn trailer heeft: de naam, "" als de camera er geen gebruikte, of null als het bestand er niets over zegt. Dat
+     * laatste geldt voor elk bestand zonder trailer (een Lightroom-export, een foto die in de Galerij is opgeslagen) en voor een filter dat we niet bij naam kennen.
+     */
+    fun lookName(f: FileChannel): String? {
+        val entries = entries(f) ?: return null
+        presetName(f)?.let { return it }
+        val filter = entries.firstOrNull { it.name == FILTER && it.length in LUT_OFFSET + 1L..4096L } ?: return ""
+        val block = ByteArray(filter.length.toInt())
+        f.readAt(filter.start, block)
+        val lut = asciiName(block, LUT_OFFSET) ?: return ""
+        return PRESET_OF_LUT[lut]
+    }
+
     /** Leest [into] vol vanaf [position]. */
     fun readFully(f: FileChannel, position: Long, into: ByteArray) = f.readAt(position, into)
 
@@ -77,10 +99,10 @@ object OppoTrailer {
         }
     }
 
-    internal fun asciiName(block: ByteArray): String? {
-        var i = NAME_OFFSET
+    internal fun asciiName(block: ByteArray, offset: Int = NAME_OFFSET): String? {
+        var i = offset
         val sb = StringBuilder()
-        while (i < block.size && i < NAME_OFFSET + NAME_MAX) {
+        while (i < block.size && i < offset + NAME_MAX) {
             val c = block[i].toInt() and 0xFF
             if (c < 0x20 || c > 0x7E) break
             sb.append(c.toChar()); i++
