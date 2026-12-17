@@ -57,12 +57,22 @@ UpdateCard(Modifier.padding(top = 8.dp))                    // of UpdateCard(sty
 
 Een instellingenrij "Nu controleren" gebruikt `MarkUpdate.get().check()`, `state` en `autoCheck` / `setAutoCheck(on)`.
 
+Daaronder, in de instellingen, staat `UpdateBar()`: de balk van de kaart zonder Later. Hij staat er alleen als er een nieuwere versie is
+("Bijwerken naar versie X") en doet bij een tik precies wat Bijwerken op de kaart doet (voortgangsbalk, dan meteen installeren). Zo kan
+iemand vanuit de instellingen bijwerken, zonder losse melding eronder. Kaart en balk lezen dezelfde updater en lopen samen op.
+
+```kotlin
+UpdateBar(Modifier.padding(top = 8.dp))                     // onder de rij "Controleren op updates"
+```
+
 De module brengt zelf mee (via de manifest-merge): `REQUEST_INSTALL_PACKAGES`, `UPDATE_PACKAGES_WITHOUT_USER_ACTION`, `INTERNET`,
 `POST_NOTIFICATIONS` en de ontvanger `InstallResultReceiver`. Een app declareert die niet zelf en heeft er geen eigen ontvanger voor.
 
 `UpdateCardStyle` is voor wat per app anders is: de vorm van de kaart, het groen van het vinkje, hoe ver een knop krimpt, de regel onder "Installeren"
 (`installingSubtitle`) en `UpdateCardMotion` (veer- en tweenwaarden, ook de veer waarmee Later krimpt: demping 0,9 en stijfheid 90, als aandeel van de
 breedte). Alles is standaard Keeper. Kleuren, lettertypen en vormen komen uit `MaterialTheme`.
+Elke tekst en rimpel op de kaart en de balk heeft een eigen kleur uit het schema (`onSurface` op `surfaceContainer`), dus de kaart hoeft niet in
+een `Surface` te staan en een app hoeft `LocalContentColor` niet zelf te zetten.
 
 ### Wat een app zelf doet rond de installatie (`InstallHook`)
 
