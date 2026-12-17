@@ -227,7 +227,7 @@
     <string name="convert_result_converted">%1$d converted to SDR</string>
     <string name="convert_result_hdr">%1$d kept as HDR and made smaller</string>
     <string name="convert_result_copied">%1$d copied as they are</string>
-    <string name="convert_result_skipped">%1$d were already in the folder</string>
+    <string name="convert_result_skipped">%1$d were already done</string>
     <string name="convert_result_size">%1$s became %2$s</string>
     <string name="convert_result_folder">In %1$s</string>
     <string name="convert_result_named">Saved as %1$s</string>

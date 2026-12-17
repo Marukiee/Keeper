@@ -225,7 +225,7 @@
     <string name="convert_result_converted">%1$d omgezet naar SDR</string>
     <string name="convert_result_hdr">%1$d als HDR behouden en kleiner gemaakt</string>
     <string name="convert_result_copied">%1$d ongewijzigd gekopieerd</string>
-    <string name="convert_result_skipped">%1$d stonden er al in de map</string>
+    <string name="convert_result_skipped">%1$d waren al klaar</string>
     <string name="convert_result_size">%1$s werd %2$s</string>
     <string name="convert_result_folder">In %1$s</string>
     <string name="convert_result_named">Opgeslagen als %1$s</string>
