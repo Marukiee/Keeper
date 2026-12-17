@@ -256,7 +256,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
                 }
             }
         }
-        ConvertDialog(convertState, outputFolder, { converter.requestPause() }, startConvert, { converter.acknowledge() }, removable.size, { converter.acknowledge(); startRemove() })
+        ConvertDialog(convertState, outputFolder, { converter.requestPause() }, { beginConvert(converter.options) }, { converter.acknowledge() }, removable.size, { converter.acknowledge(); startRemove() })
         PillNavigationBar(
             items = items,
             selectedIndex = tab,

@@ -41,7 +41,10 @@ class ConvertOptions(
     val resolution: Resolution? = null,
     /** Alleen voor de debug-ontvanger: de originelen van deze run toch voor verbergen klaarzetten, ook bij een test of "alleen deze foto". */
     val forceHide: Boolean = false,
-)
+) {
+    /** Een hele run over de selectie, dus geen "alleen deze foto", nieuwe versie of testmap. */
+    val wholeRun: Boolean get() = only == null && folder == null && !newVersion
+}
 
 /**
  * Waar de run mee bezig is. [index] telt vanaf 1; [fraction] is hoever die ene foto is (0 tot 1). [item], [how] en [keepsHdr] zijn voor het scherm: welke foto,
@@ -142,7 +145,7 @@ class ConvertJob(private val context: Context, private val prefs: KeeperPrefs, p
         }
         // Originelen verbergen (instelling): alleen na een hele run telt wat klaar is, zie OriginalsHiding.eligible. De controle zelf komt later, vlak voor het verbergen.
         val hideOn = prefs.hideOriginals.first()
-        val wholeRun = options.forceHide || (options.only == null && options.folder == null && !options.newVersion)
+        val wholeRun = options.forceHide || options.wholeRun
 
         work.deleteRecursively(); work.mkdirs()
         store.removeLeftovers(folder)

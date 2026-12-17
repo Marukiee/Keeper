@@ -35,7 +35,7 @@ import nl.markmaaktmedia.keeper.ui.theme.SquircleShape
 
 /**
  * Wat je van het omzetten ziet: tijdens de run de foto waar hij mee bezig is (voorbeeld, nummer en naam) met een Pauzeer-knop,
- * daarna het verslag. Na een pauze staat er Doorgaan: wat klaar is blijft klaar, dus doorgaan is gewoon weer starten.
+ * daarna het verslag. Na een pauze staat er Doorgaan: wat klaar is blijft klaar, dus doorgaan is dezelfde run weer starten.
  * Het kruisje sluit alleen het venster; de run gaat door (de melding blijft) en het venster komt niet terug tot de volgende run.
  */
 @Composable

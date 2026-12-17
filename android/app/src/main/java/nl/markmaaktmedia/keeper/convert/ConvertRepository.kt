@@ -36,7 +36,9 @@ class ConvertRepository(private val context: Context, private val prefs: KeeperP
 
     private var running: Job? = null
     @Volatile private var stop = false
-    private var options = ConvertOptions()
+    /** Waarmee de laatste run is gestart: Doorgaan na een pauze hervat precies die, ook als het om een foto ging. */
+    @Volatile var options = ConvertOptions()
+        private set
 
     /** Start een run, vanuit het scherm. Doet niets als er al een loopt. Met [options] voor één foto: zie [ConvertOptions]. */
     fun start(options: ConvertOptions = ConvertOptions()) {
@@ -63,8 +65,9 @@ class ConvertRepository(private val context: Context, private val prefs: KeeperP
                     // Ook een OutOfMemoryError op een enorme foto: de run is dan afgelopen, maar de app, de melding en de wakelock blijven in de pas.
                     ConvertReport(failures = listOf(ConvertFailure("", t.message ?: t.javaClass.simpleName)))
                 }
-                // Onthouden voor de knop: na een pauze heet die Doorgaan, ook als de app tussendoor is afgesloten.
-                runCatching { prefs.setConvertPaused(report.paused && report.left > 0) }
+                // Onthouden voor de knop: na een pauze heet die Doorgaan, ook als de app tussendoor is afgesloten. Die knop gaat over de hele selectie, dus een
+                // run voor een foto verandert er niets aan.
+                if (options.wholeRun) runCatching { prefs.setConvertPaused(report.paused && report.left > 0) }
                 _state.value = ConvertState.Finished(report)
             }
         }
