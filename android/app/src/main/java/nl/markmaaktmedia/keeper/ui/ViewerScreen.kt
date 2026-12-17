@@ -103,6 +103,7 @@ import nl.markmaaktmedia.keeper.R
 import nl.markmaaktmedia.keeper.graph
 import nl.markmaaktmedia.keeper.scan.Photo
 import nl.markmaaktmedia.keeper.scan.Status
+import nl.markmaaktmedia.keeper.scan.editsSwitchedOff
 import nl.markmaaktmedia.keeper.ui.components.KeeperIconButton
 import nl.markmaaktmedia.keeper.ui.components.PrimaryPillButton
 import nl.markmaaktmedia.keeper.ui.components.SecondaryPillButton
@@ -459,9 +460,12 @@ fun ViewerScreen(
     if (askEdited) {
         // De vraag hoort bij de foto waarop je drukte; blijf je niet op die foto, dan geldt hij nog steeds voor die ene.
         val asked = current
+        // Stond de bewerking uit, dan gaat hij weer aan: anders ging er bij deze keuze niets mee.
+        fun switchEditsOn() = listOf(asked).editsSwitchedOff(photos).forEach { onSelect(it, true) }
         EditedKeepDialog(
             1,
-            onEditedOnly = { askEdited = false; onReject(asked); next() },
+            // Het origineel als laatste: een export heet hetzelfde als zijn JPG, en aanzetten haalt het kruisje van die naam weg.
+            onEditedOnly = { askEdited = false; switchEditsOn(); onReject(asked); next() },
             // Alleen het origineel: de bewerking (Lightroom-export of Galerij-kopie) gaat niet mee en blijft waar hij staat.
             onOriginalOnly = {
                 askEdited = false
@@ -469,7 +473,7 @@ fun ViewerScreen(
                 photos.filter { it.item.id in asked.editIds }.forEach(onReject)
                 next()
             },
-            onBoth = { askEdited = false; onSelect(asked, true); next() },
+            onBoth = { askEdited = false; onSelect(asked, true); switchEditsOn(); next() },
             onDismiss = { askEdited = false },
         )
     }

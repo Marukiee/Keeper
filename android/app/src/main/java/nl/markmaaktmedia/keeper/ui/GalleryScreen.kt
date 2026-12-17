@@ -69,6 +69,7 @@ import nl.markmaaktmedia.keeper.UiState
 import nl.markmaaktmedia.keeper.scan.Edit
 import nl.markmaaktmedia.keeper.scan.Photo
 import nl.markmaaktmedia.keeper.scan.Status
+import nl.markmaaktmedia.keeper.scan.editsSwitchedOff
 import nl.markmaaktmedia.keeper.ui.components.KeeperDialog
 import nl.markmaaktmedia.keeper.ui.components.KeeperIconButton
 import nl.markmaaktmedia.keeper.ui.components.EmptyState
@@ -195,8 +196,9 @@ fun GalleryScreen(
         val withEdit = pickedPhotos.filter { it.askBeforeKeeping }
         EditedKeepDialog(
             withEdit.size,
-            // Alleen de bewerkte versie: de rest wordt bewaard, de originelen met een bewerking krijgen het kruisje.
-            onEditedOnly = { askEdited = false; onKeep(pickedPhotos - withEdit.toSet()); onReject(withEdit); endSelecting() },
+            // Alleen de bewerkte versie: de rest wordt bewaard, de originelen met een bewerking krijgen het kruisje. Stond de bewerking uit, dan gaat hij weer aan.
+            // In deze volgorde: een export heet hetzelfde als zijn JPG, en aanzetten haalt het kruisje van die naam weg.
+            onEditedOnly = { askEdited = false; onKeep(pickedPhotos - withEdit.toSet() + withEdit.editsSwitchedOff(state.photos)); onReject(withEdit); endSelecting() },
             // Alleen het origineel: de bewerkingen die erbij horen gaan niet mee (kruisje) en blijven in Lightroom of de Galerij staan.
             onOriginalOnly = {
                 askEdited = false
@@ -205,7 +207,7 @@ fun GalleryScreen(
                 onReject(edits.mapNotNull { byId[it] })
                 endSelecting()
             },
-            onBoth = { askEdited = false; onKeep(pickedPhotos); endSelecting() },
+            onBoth = { askEdited = false; onKeep(pickedPhotos + withEdit.editsSwitchedOff(state.photos)); endSelecting() },
             onDismiss = { askEdited = false },
         )
     }

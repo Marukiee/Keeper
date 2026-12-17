@@ -45,3 +45,12 @@ data class Decisions(val kept: Set<String> = emptySet(), val skipped: Set<String
         fun editKey(name: String) = "edit/$name"
     }
 }
+
+/**
+ * Welke bewerkingen van deze originelen nu uitstaan, uit [all]. Kiest Mark in de vraag bij een origineel voor de bewerkte versie (of allebei), dan gaan die
+ * weer aan, anders ging er niets mee. Een bewerking die al klaar is, blijft zoals hij is.
+ */
+fun List<Photo>.editsSwitchedOff(all: List<Photo>): List<Photo> {
+    val ids = flatMap { it.editIds }.toSet()
+    return all.filter { it.item.id in ids && it.status == Status.Skipped }
+}

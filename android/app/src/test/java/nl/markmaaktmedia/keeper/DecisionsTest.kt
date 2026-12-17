@@ -5,6 +5,7 @@ import nl.markmaaktmedia.keeper.scan.Decisions
 import nl.markmaaktmedia.keeper.scan.MediaItem
 import nl.markmaaktmedia.keeper.scan.Photo
 import nl.markmaaktmedia.keeper.scan.Status
+import nl.markmaaktmedia.keeper.scan.editsSwitchedOff
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -109,5 +110,30 @@ class DecisionsTest {
         assertEquals(0, notKept(Decisions().keep(rawExport))); assertEquals(2, toReview(Decisions().keep(rawExport)))
         // Een uitgezette bewerking die nog niet klaar is telde nooit mee.
         assertEquals(0, photos(Decisions().reject(rawExport, emptySet()), done = emptySet()).filter { it.reviewable }.count { it.discarded })
+    }
+
+    @Test fun `de bewerkte versie kiezen zet een uitgezette bewerking weer aan`() {
+        val none = emptySet<String>()
+        // Selectie wissen zet wat uit zichzelf meegaat op de uitzetlijst.
+        val cleared = Decisions(skipped = setOf(export.name, rawExport.name))
+        for ((original, itsExport) in listOf(jpg to export, raw to rawExport)) {
+            val asked = listOf(photo(cleared, original, none))
+            assertTrue(asked.single().askBeforeKeeping)
+            val edits = asked.editsSwitchedOff(photos(cleared, none))
+            // Eerst de bewerking aan, dan het origineel weg: andersom zou een export het kruisje van zijn JPG weghalen, want ze heten hetzelfde.
+            val edited = cleared.select(edits, true).reject(asked)
+            assertTrue(photo(edited, itsExport, none).goesAlong)
+            assertFalse(photo(edited, original, none).goesAlong); assertTrue(photo(edited, original, none).discarded)
+            val both = cleared.select(asked + edits, true)
+            assertTrue(photo(both, itsExport, none).goesAlong); assertTrue(photo(both, original, none).goesAlong)
+        }
+    }
+
+    @Test fun `alleen een uitgezette bewerking van die foto gaat weer aan`() {
+        val cleared = Decisions(skipped = setOf(export.name, rawExport.name))
+        // Klaar, of nog gewoon aan: daar verandert niets aan.
+        assertEquals(emptyList<Photo>(), listOf(photo(cleared, jpg)).editsSwitchedOff(photos(cleared)))
+        assertEquals(emptyList<Photo>(), listOf(photo(Decisions(), jpg, emptySet())).editsSwitchedOff(photos(Decisions(), emptySet())))
+        assertEquals(listOf(export.id), listOf(photo(cleared, jpg, emptySet())).editsSwitchedOff(photos(cleared, emptySet())).map { it.item.id })
     }
 }
