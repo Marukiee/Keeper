@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import nl.markmaaktmedia.keeper.scan.Decisions
 import nl.markmaaktmedia.keeper.ui.theme.Appearance
 import nl.markmaaktmedia.keeper.ui.theme.ColourSeed
 import nl.markmaaktmedia.keeper.ui.theme.PaletteStyle
@@ -61,7 +62,10 @@ class KeeperPrefs(private val context: Context) {
         it[K.skipped] = if (skip) now + name else now - name
     }
 
-    /** Bestandsnamen die Mark bewaart (JPG) of waarvan hij de camera-versie van de RAW wil gebruiken (IFD0 van de DNG). */
+    /**
+     * Bestandsnamen die Mark bewaart (JPG) of waarvan hij de camera-versie van de RAW wil gebruiken (IFD0 van de DNG), en het vinkje van een bewerking die al
+     * klaar is (onder [Decisions.editKey]).
+     */
     val cameraVersion: Flow<Set<String>> = data.map { it[K.cameraVersion] ?: emptySet() }.distinctUntilChanged()
     suspend fun setCameraVersion(name: String, use: Boolean) = edit {
         val now = it[K.cameraVersion] ?: emptySet()
@@ -84,17 +88,12 @@ class KeeperPrefs(private val context: Context) {
     val includeCshot: Flow<Boolean> = data.map { it[K.includeCshot] ?: true }
     suspend fun setIncludeCshot(on: Boolean) = edit { it[K.includeCshot] = on }
 
-    /**
-     * Zet foto's aan of uit in één keer. [keep] zijn camera-foto's (JPG en RAW): aan is bewaren. [exclude] zijn Lightroom-exports en
-     * Galerij-bewerkingen: die staan standaard aan, dus uit is op de uitzetlijst komen.
-     */
-    suspend fun setSelection(keep: List<String>, exclude: List<String>, on: Boolean) = edit {
-        val kept = it[K.cameraVersion] ?: emptySet()
-        val skipped = it[K.skipped] ?: emptySet()
-        // Wie weer bewaard wordt, is niet langer weggedaan.
-        if (on) it[K.rejected] = (it[K.rejected] ?: emptySet()) - keep.toSet() - exclude.toSet()
-        it[K.cameraVersion] = if (on) kept + keep else kept - keep.toSet()
-        it[K.skipped] = if (on) skipped - exclude.toSet() else skipped + exclude
+    /** Een keuze voor een of meer foto's, in één keer opgeslagen. Wat er op welke lijst komt, staat in [Decisions]. */
+    suspend fun decide(change: (Decisions) -> Decisions) = edit {
+        val next = change(Decisions(it[K.cameraVersion] ?: emptySet(), it[K.skipped] ?: emptySet(), it[K.rejected] ?: emptySet()))
+        it[K.cameraVersion] = next.kept
+        it[K.skipped] = next.skipped
+        it[K.rejected] = next.rejected
     }
 
     /**
@@ -107,25 +106,8 @@ class KeeperPrefs(private val context: Context) {
         it[K.skipped] = (it[K.skipped] ?: emptySet()) + exclude
     }
 
-    /**
-     * Bewust niet bewaren (de kruisknop in Bekijken): gaat niet mee en krijgt een kruisje, om te zien dat je er al naar gekeken hebt.
-     * Het verschil met gewoon uitgezet is alleen het kruisje; Opruimen verandert er niet van.
-     */
+    /** Bewust niet bewaard: krijgt een kruisje, zie [Decisions.reject]. */
     val rejected: Flow<Set<String>> = data.map { it[K.rejected] ?: emptySet() }.distinctUntilChanged()
-    /**
-     * Het kruisje weer weghalen (nog een keer op "niet bewaren" tikken). Wat standaard aanstaat (Lightroom-export, Galerij-bewerking) gaat
-     * dan ook weer aan; de rest blijft niet bewaard, maar zonder kruisje.
-     */
-    suspend fun undoReject(keep: List<String>, exclude: List<String>) = edit {
-        it[K.rejected] = (it[K.rejected] ?: emptySet()) - keep.toSet() - exclude.toSet()
-        it[K.skipped] = (it[K.skipped] ?: emptySet()) - exclude.toSet()
-    }
-
-    suspend fun reject(keep: List<String>, exclude: List<String>) = edit {
-        it[K.cameraVersion] = (it[K.cameraVersion] ?: emptySet()) - keep.toSet()
-        it[K.skipped] = (it[K.skipped] ?: emptySet()) + exclude
-        it[K.rejected] = (it[K.rejected] ?: emptySet()) + keep + exclude
-    }
 
     /** JPEG-kwaliteit voor het omzetten (jpegli). Fase 0: q94 zit tussen q93 en q95 in. */
     val quality: Flow<Int> = data.map { it[K.quality] ?: 94 }.distinctUntilChanged()

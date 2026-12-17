@@ -65,7 +65,7 @@ data class Photo(
     /** Welke bestanden de bewerking zijn (de Lightroom-export of Galerij-kopie), als [edit] niet [Edit.None] is. */
     val editIds: List<Long> = emptyList(),
     /**
-     * Alleen bij [Status.Done]: Mark heeft deze foto bewaard (naam op de bewaarlijst). Een foto die klaar is gaat niet meer mee, maar je kunt hem wel
+     * Alleen bij [Status.Done]: Mark heeft deze foto bewaard (een van de [keptKeys] op de bewaarlijst). Een foto die klaar is gaat niet meer mee, maar je kunt hem wel
      * bewaren of niet bewaren: dat is alleen een keuze die zichtbaar blijft, er wordt niets opnieuw omgezet (dat is "nieuwe versie maken").
      */
     val markedKept: Boolean = false,
@@ -74,6 +74,10 @@ data class Photo(
      * verplaatst). De foto gaat niet vanzelf nog een keer mee.
      */
     val outputElsewhere: Boolean = false,
+    /** Gebruikt de uitzetlijst: een Lightroom-export of Galerij-bewerking staat standaard aan, en blijft dat ook als hij klaar is. De rest staat standaard uit. */
+    val defaultsOn: Boolean = status == Status.LightroomExport || status == Status.GalleryEdit || status == Status.Skipped,
+    /** Onder welke namen Bewaren van deze foto op de bewaarlijst kan staan; een nieuwe keuze komt onder de eerste. Zie [Decisions.editKey]. */
+    val keptKeys: List<String> = listOf(item.name),
 ) {
     /** Gaat mee naar de uitvoermap. */
     val goesAlong get() = status in ALONG
@@ -97,8 +101,12 @@ data class Photo(
      * RAW's, Lightroom-exports, Galerij-bewerkingen en originelen daarvan blijven altijd staan.
      */
     val cleanable get() = status == Status.NotKept && !item.isFavorite
-    /** Gebruikt de uitzetlijst (Lightroom-export en Galerij-bewerking staan standaard aan); de rest staat standaard uit. */
-    val defaultsOn get() = status == Status.LightroomExport || status == Status.GalleryEdit || status == Status.Skipped
+    /**
+     * Telt mee bij "te bekijken" en "niet bewaard" in de kop van de galerij: alleen wat Mark zelf beoordeelt, dus camera-JPG's en RAW's en niet de
+     * Lightroom-exports. Wat al klaar is hoeft niet meer bekeken te worden, ook al is het te kiezen; heeft Mark het toch bewaard of niet bewaard, dan telt
+     * die keuze mee.
+     */
+    val reviewable get() = selectable && if (status == Status.Done) kept || discarded else !defaultsOn
     /** Wanneer genomen; zonder opnametijd de tijd dat het bestand erbij kwam. */
     val takenMs get() = item.dateTakenMs.takeIf { it > 0 } ?: item.dateAddedMs
 

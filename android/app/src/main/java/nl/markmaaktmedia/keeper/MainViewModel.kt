@@ -71,8 +71,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun select(photos: List<Photo>, on: Boolean) {
         val targets = photos.filter { it.selectable }
         if (targets.isEmpty()) return
-        val (exclude, keep) = targets.partition { it.defaultsOn }
-        viewModelScope.launch { graph.prefs.setSelection(keep.map { it.item.name }, exclude.map { it.item.name }, on) }
+        viewModelScope.launch { graph.prefs.decide { it.select(targets, on) } }
     }
 
     /** Opnieuw beginnen: niets gaat meer mee. Foto's die al omgezet zijn blijven omgezet, en de kruisjes blijven staan. */
@@ -85,16 +84,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun reject(photos: List<Photo>) {
         val targets = photos.filter { it.selectable }
         if (targets.isEmpty()) return
-        val (exclude, keep) = targets.partition { it.defaultsOn }
-        viewModelScope.launch { graph.prefs.reject(keep.map { it.item.name }, exclude.map { it.item.name }) }
+        viewModelScope.launch { graph.prefs.decide { it.reject(targets) } }
     }
 
     /** Het kruisje van "niet bewaren" weer weghalen. */
     fun undoReject(photos: List<Photo>) {
         val targets = photos.filter { it.selectable }
         if (targets.isEmpty()) return
-        val (exclude, keep) = targets.partition { it.defaultsOn }
-        viewModelScope.launch { graph.prefs.undoReject(keep.map { it.item.name }, exclude.map { it.item.name }) }
+        viewModelScope.launch { graph.prefs.decide { it.undoReject(targets) } }
     }
 
     fun toggle(photo: Photo) = select(listOf(photo), !photo.selected)

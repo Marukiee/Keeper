@@ -35,6 +35,7 @@ object Classifier {
         // Een bewerkte kopie houdt de EXIF-opnametijd van het origineel; zo vinden we het origineel terug.
         val galleryCopies = live.filter { isGalleryEdit(it.name) && it.dateTakenMs > 0 }.groupBy({ it.dateTakenMs }, { it.id })
         val done = doneNames.map { it.lowercase() }.toSet()
+        val cameraNames = live.filter { !inLightroom(it) && !isGalleryEdit(it.name) }.map { it.name }.toSet()
 
         return live.mapNotNull { item ->
             val hdr = probes[item.id]?.hasGainMap == true
@@ -76,7 +77,17 @@ object Classifier {
                 item.isJpeg -> Status.NotKept
                 else -> return@mapNotNull null
             }
-            Photo(item, status, hdr, item.name in rejected, edit, editIds, markedKept = isDone && item.name in kept, outputElsewhere = isDone && !inFolder)
+            // Een klare bewerking heeft een eigen sleutel voor zijn vinkje, want een export heet hetzelfde als de camera-JPG waar hij van komt. Tot v0.2.3 stond
+            // ook dat vinkje onder de gewone naam; die telt nog als er geen camera-foto is die zo heet.
+            val keptKeys = when {
+                !lightroom && !galleryCopy -> listOf(item.name)
+                isDone && item.name !in cameraNames -> listOf(Decisions.editKey(item.name), item.name)
+                else -> listOf(Decisions.editKey(item.name))
+            }
+            Photo(
+                item, status, hdr, item.name in rejected, edit, editIds, markedKept = isDone && keptKeys.any { it in kept }, outputElsewhere = isDone && !inFolder,
+                defaultsOn = lightroom || galleryCopy, keptKeys = keptKeys,
+            )
         }.sortedByDescending { it.item.dateTakenMs.takeIf { t -> t > 0 } ?: it.item.dateAddedMs }
     }
 
