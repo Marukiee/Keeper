@@ -262,9 +262,16 @@
     <string name="remove_originals_button">Move originals to trash</string>
     <string name="remove_originals_title">Move the originals to the trash?</string>
     <plurals name="remove_originals_body">
-        <item quantity="one">%1$d original (%2$s) leaves your gallery now and goes to the Android trash. Android removes it after 30 days; until then you can restore it there. Favourites, RAW files and edits stay.</item>
-        <item quantity="other">%1$d originals (%2$s) leave your gallery now and go to the Android trash. Android removes them after 30 days; until then you can restore them there. Favourites, RAW files and edits stay.</item>
+        <item quantity="one">%1$d original (%2$s) leaves your gallery now and goes to the Android trash. Android removes it after 30 days; until then you can restore it there. Favourites and edits stay.</item>
+        <item quantity="other">%1$d originals (%2$s) leave your gallery now and go to the Android trash. Android removes them after 30 days; until then you can restore them there. Favourites and edits stay.</item>
     </plurals>
+    <string name="remove_raws_title">Move the RAW files to the trash?</string>
+    <string name="remove_raws_switch">Also the RAW files</string>
+    <plurals name="remove_raws_switch_sub">
+        <item quantity="one">%1$d RAW file, %2$s</item>
+        <item quantity="other">%1$d RAW files, %2$s</item>
+    </plurals>
+    <string name="remove_raws_note">Once a RAW file is gone from the trash, only the smaller JPG copy is left. You can then no longer edit the photo from the RAW in Lightroom.</string>
     <plurals name="remove_originals_sdr">
         <item quantity="one">%1$d of these was converted to SDR: its HDR is gone for good once the trash is emptied.</item>
         <item quantity="other">%1$d of these were converted to SDR: their HDR is gone for good once the trash is emptied.</item>

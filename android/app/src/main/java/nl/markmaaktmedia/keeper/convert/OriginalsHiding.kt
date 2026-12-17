@@ -14,6 +14,9 @@ import kotlin.math.min
  * @param hdr de uitvoer is een Ultra HDR-bestand (HDR behouden): de gain map moet er dan nog in zitten.
  */
 data class HideEntry(val originalId: Long, val name: String, val originalSize: Long, val outputId: Long, val outputSize: Long, val hdr: Boolean) {
+    /** Een RAW: die gaat alleen mee als Mark dat in de vraag zelf aanzet. */
+    val isRaw: Boolean get() = name.endsWith(".dng", ignoreCase = true)
+
     /** Een regel voor de instellingen (een stringset in DataStore). De naam staat achteraan, want alleen die kan een `|` bevatten. */
     fun encode(): String = "$originalId|$originalSize|$outputId|$outputSize|${if (hdr) 1 else 0}|$name"
 
@@ -52,12 +55,15 @@ object OriginalsHiding {
      * een hele run hoeft te zijn: alleen camera-JPG's uit DCIM die geen favoriet zijn, nooit een RAW, Lightroom-export of Galerij-bewerking, en niet als de uitvoer
      * niet meer onder zijn eigen naam in de map staat. Of die er echt is en klopt, controleert [OriginalsHider.verify] vlak voor het verbergen.
      */
-    fun eligibleDone(photo: Photo): Boolean =
-        photo.status == Status.Done && !photo.outputElsewhere &&
-            photo.item.isJpeg && !photo.item.isDng &&
-            photo.item.relativePath.startsWith("DCIM/") &&
-            !Classifier.isGalleryEdit(photo.item.name) &&
-            !photo.item.isFavorite
+    fun eligibleDone(photo: Photo): Boolean = isDone(photo) && photo.item.isJpeg && !photo.item.isDng && !Classifier.isGalleryEdit(photo.item.name)
+
+    /**
+     * Mag deze RAW op verzoek mee met "Originelen opruimen"? Alleen als Mark de schakelaar in de vraag zelf aanzet (2026-12-17, zijn keuze): de kopie is de
+     * camera-versie als JPG, dus na het legen van de prullenbak is bewerken vanuit de RAW voorbij. Nooit vanzelf na een run ([eligible]).
+     */
+    fun eligibleDoneRaw(photo: Photo): Boolean = isDone(photo) && photo.item.isDng
+
+    private fun isDone(photo: Photo) = photo.status == Status.Done && !photo.outputElsewhere && photo.item.relativePath.startsWith("DCIM/") && !photo.item.isFavorite
 
     /**
      * Kan de uitvoer (met [outW] x [outH]) dezelfde foto zijn als het origineel ([origW] x [origH])? Dezelfde verhouding (ook gedraaid: MediaStore telt breedte en

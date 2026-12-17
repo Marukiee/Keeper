@@ -44,7 +44,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -56,6 +55,7 @@ import nl.markmaaktmedia.keeper.R
 import nl.markmaaktmedia.keeper.graph
 import nl.markmaaktmedia.keeper.scan.Status
 import nl.markmaaktmedia.keeper.ui.settings.SettingsPage
+import nl.markmaaktmedia.keeper.convert.OriginalsHiding
 import nl.markmaaktmedia.keeper.ui.components.KeeperConfirmDialog
 import nl.markmaaktmedia.keeper.ui.components.PillNavItem
 import nl.markmaaktmedia.keeper.ui.components.PillNavigationBar
@@ -141,37 +141,28 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
     // Originelen opruimen (snelle knop in het overzicht en in het verslag na een run): wat al klaar is gaat op verzoek naar de prullenbak, met dezelfde controle als
     // bij Originelen verbergen. Eerst een vraag in de app (met hoeveel het is en wat er blijft), dan het verzoek aan Android. Keeper wist zelf niets.
     var removeAsk by remember { mutableStateOf<List<nl.markmaaktmedia.keeper.convert.HideEntry>>(emptyList()) }
-    val removable = remember(state.photos) { state.photos.filter(nl.markmaaktmedia.keeper.convert.OriginalsHiding::eligibleDone) }
+    val removable = remember(state.photos) { state.photos.filter { OriginalsHiding.eligibleDone(it) || OriginalsHiding.eligibleDoneRaw(it) } }
     val startRemove: () -> Unit = {
         if (hideAsked.isEmpty()) hideScope.launch {
             val entries = hider.collectDone(vm.state.value.photos)
             if (entries.isEmpty()) Toast.makeText(context, R.string.remove_originals_none, Toast.LENGTH_LONG).show() else removeAsk = entries
         }
     }
-    if (removeAsk.isNotEmpty()) {
-        val entries = removeAsk
-        val sdr = entries.count { !it.hdr }
-        KeeperConfirmDialog(
-            title = stringResource(R.string.remove_originals_title),
-            body = pluralStringResource(R.plurals.remove_originals_body, entries.size, entries.size, formatBytes(entries.sumOf { it.originalSize })) +
-                if (sdr > 0) "\n\n" + pluralStringResource(R.plurals.remove_originals_sdr, sdr, sdr) else "",
-            confirmLabel = stringResource(R.string.trash_confirm_button),
-            cancelLabel = stringResource(R.string.cleanup_cancel),
-            onConfirm = {
-                removeAsk = emptyList()
-                hideScope.launch {
-                    val batch = hider.verify(entries)
-                    if (batch.ready.isEmpty()) Toast.makeText(context, R.string.remove_originals_failed, Toast.LENGTH_LONG).show() else {
-                        if (batch.dropped > 0) Toast.makeText(context, context.resources.getQuantityString(R.plurals.remove_originals_skipped, batch.dropped, batch.dropped), Toast.LENGTH_LONG).show()
-                        hideAsked = batch.ready
-                        hideLauncher.launch(IntentSenderRequest.Builder(hider.request(batch.ready)).build())
-                    }
+    if (removeAsk.isNotEmpty()) RemoveOriginalsDialog(
+        removeAsk,
+        onConfirm = { entries ->
+            removeAsk = emptyList()
+            hideScope.launch {
+                val batch = hider.verify(entries)
+                if (batch.ready.isEmpty()) Toast.makeText(context, R.string.remove_originals_failed, Toast.LENGTH_LONG).show() else {
+                    if (batch.dropped > 0) Toast.makeText(context, context.resources.getQuantityString(R.plurals.remove_originals_skipped, batch.dropped, batch.dropped), Toast.LENGTH_LONG).show()
+                    hideAsked = batch.ready
+                    hideLauncher.launch(IntentSenderRequest.Builder(hider.request(batch.ready)).build())
                 }
-            },
-            onDismiss = { removeAsk = emptyList() },
-            destructive = true,
-        )
-    }
+            }
+        },
+        onDismiss = { removeAsk = emptyList() },
+    )
 
     // Omzetten: de locatie van de foto's en meldingen (voortgang, verslag) vragen we vlak voor de eerste run. Zonder locatie begint hij niet,
     // want dan zou Android de GPS-gegevens uit elk bestand halen en kwamen ze niet in de uitvoer.

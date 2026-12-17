@@ -76,6 +76,19 @@ class OriginalsHidingTest {
         assertFalse(OriginalsHiding.outputMatches(4000, 3000, 0, 0))
     }
 
+    @Test fun `een klare RAW is een aparte keuze en gaat nooit vanzelf mee`() {
+        val raw = photo("IMG1.dng", mime = "image/x-adobe-dng", status = Status.Done)
+        assertTrue(OriginalsHiding.eligibleDoneRaw(raw))
+        assertFalse(OriginalsHiding.eligibleDone(raw)); assertFalse(eligible(raw, How.CameraVersion))
+        assertFalse(OriginalsHiding.eligibleDoneRaw(photo("IMG1.dng", mime = "image/x-adobe-dng", status = Status.NeedsEdit)))
+        assertFalse(OriginalsHiding.eligibleDoneRaw(photo("IMG1.dng", mime = "image/x-adobe-dng", status = Status.CameraVersion)))
+        assertFalse(OriginalsHiding.eligibleDoneRaw(raw.copy(outputElsewhere = true)))
+        assertFalse(OriginalsHiding.eligibleDoneRaw(photo("IMG1.dng", mime = "image/x-adobe-dng", status = Status.Done, favorite = true)))
+        assertFalse(OriginalsHiding.eligibleDoneRaw(photo("IMG1.dng", path = "Download/", mime = "image/x-adobe-dng", status = Status.Done)))
+        assertFalse(OriginalsHiding.eligibleDoneRaw(photo(status = Status.Done)))
+        assertTrue(HideEntry(1, "IMG1.DNG", 2, 3, 4, true).isRaw); assertFalse(HideEntry(1, "IMG1.jpg", 2, 3, 4, true).isRaw)
+    }
+
     @Test fun `de knop Originelen opruimen pakt alleen klare camera-JPG's uit DCIM`() {
         assertTrue(OriginalsHiding.eligibleDone(photo(status = Status.Done)))
         assertFalse(OriginalsHiding.eligibleDone(photo(status = Status.Convert)))

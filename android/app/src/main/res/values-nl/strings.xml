@@ -260,9 +260,16 @@
     <string name="remove_originals_button">Originelen naar prullenbak</string>
     <string name="remove_originals_title">De originelen naar de prullenbak?</string>
     <plurals name="remove_originals_body">
-        <item quantity="one">%1$d origineel (%2$s) verdwijnt nu uit je galerij en gaat naar de prullenbak van Android. Android haalt het na 30 dagen weg; tot dan kun je het daar terugzetten. Favorieten, RAW\'s en bewerkingen blijven staan.</item>
-        <item quantity="other">%1$d originelen (%2$s) verdwijnen nu uit je galerij en gaan naar de prullenbak van Android. Android haalt ze na 30 dagen weg; tot dan kun je ze daar terugzetten. Favorieten, RAW\'s en bewerkingen blijven staan.</item>
+        <item quantity="one">%1$d origineel (%2$s) verdwijnt nu uit je galerij en gaat naar de prullenbak van Android. Android haalt het na 30 dagen weg; tot dan kun je het daar terugzetten. Favorieten en bewerkingen blijven staan.</item>
+        <item quantity="other">%1$d originelen (%2$s) verdwijnen nu uit je galerij en gaan naar de prullenbak van Android. Android haalt ze na 30 dagen weg; tot dan kun je ze daar terugzetten. Favorieten en bewerkingen blijven staan.</item>
     </plurals>
+    <string name="remove_raws_title">De RAW\'s naar de prullenbak?</string>
+    <string name="remove_raws_switch">Ook de RAW\'s</string>
+    <plurals name="remove_raws_switch_sub">
+        <item quantity="one">%1$d RAW, %2$s</item>
+        <item quantity="other">%1$d RAW\'s, %2$s</item>
+    </plurals>
+    <string name="remove_raws_note">Is een RAW uit de prullenbak verdwenen, dan heb je alleen nog de kleinere JPG-kopie. Je kunt de foto dan niet meer vanuit de RAW bewerken in Lightroom.</string>
     <plurals name="remove_originals_sdr">
         <item quantity="one">%1$d hiervan is naar SDR omgezet: de HDR is voorgoed weg als de prullenbak leeg is.</item>
         <item quantity="other">%1$d hiervan zijn naar SDR omgezet: de HDR is voorgoed weg als de prullenbak leeg is.</item>

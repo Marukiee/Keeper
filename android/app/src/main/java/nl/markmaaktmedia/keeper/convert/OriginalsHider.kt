@@ -49,12 +49,13 @@ class OriginalsHider(private val context: Context, private val prefs: KeeperPref
     }
 
     /**
-     * Voor de knop "Originelen opruimen": van elke foto die al klaar is ([OriginalsHiding.eligibleDone]) de uitvoer in de uitvoermap erbij zoeken (de
+     * Voor de knop "Originelen opruimen": van elke foto die al klaar is ([OriginalsHiding.eligibleDone], en de RAW's van [OriginalsHiding.eligibleDoneRaw],
+     * te herkennen aan [HideEntry.isRaw]) de uitvoer in de uitvoermap erbij zoeken (de
      * nieuwste als er meer zijn, bijvoorbeeld een -SDR en een -HDR), zodat [verify] ze net zo kan controleren als wat een run klaarzet. Foto's zonder
      * uitvoer in MediaStore vallen hier al af.
      */
     suspend fun collectDone(photos: List<nl.markmaaktmedia.keeper.scan.Photo>): List<HideEntry> = withContext(Dispatchers.IO) {
-        val eligible = photos.filter(OriginalsHiding::eligibleDone)
+        val eligible = photos.filter { OriginalsHiding.eligibleDone(it) || OriginalsHiding.eligibleDoneRaw(it) }
         if (eligible.isEmpty()) return@withContext emptyList()
         val output = prefs.outputFolder.first()
         val lightroom = prefs.lightroomFolder.first()
