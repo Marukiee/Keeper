@@ -5,7 +5,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -24,7 +23,8 @@ import nl.markmaaktmedia.keeper.ui.components.SwitchRow
 @Composable
 fun RemoveOriginalsDialog(entries: List<HideEntry>, onConfirm: (List<HideEntry>) -> Unit, onDismiss: () -> Unit) {
     val (raws, photos) = remember(entries) { entries.partition { it.isRaw } }
-    var withRaws by rememberSaveable { mutableStateOf(false) }
+    // Niet bewaard over een draai van het scherm: de vraag zelf is dan ook weg, en bij de volgende vraag hoort de schakelaar weer uit te staan.
+    var withRaws by remember { mutableStateOf(false) }
     val onlyRaws = photos.isEmpty()
     val chosen = if (onlyRaws || withRaws) photos + raws else photos
     val sdr = chosen.count { !it.hdr }
