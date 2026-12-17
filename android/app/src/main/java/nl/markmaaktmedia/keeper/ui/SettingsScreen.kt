@@ -8,14 +8,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
 import nl.markmaaktmedia.keeper.BuildConfig
 import nl.markmaaktmedia.keeper.R
 import nl.markmaaktmedia.keeper.graph
@@ -140,7 +138,6 @@ fun SettingsPageScreen(page: SettingsPage, onOpen: (SettingsPage) -> Unit, onBac
 @Composable
 fun UpdatesScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
     val graph = LocalContext.current.graph
-    val scope = rememberCoroutineScope()
     val auto by graph.updater.autoCheck.collectAsState()
     val state by graph.updater.state.collectAsState()
     LazyColumn(Modifier.fillMaxWidth(), contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -158,7 +155,7 @@ fun UpdatesScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
                         is UpdateState.NeedsPermission -> stringResource(R.string.update_needs_permission)
                         else -> null
                     },
-                    { scope.launch { graph.updater.check() } },
+                    { graph.updater.checkAsync() },
                 )
             }
         }

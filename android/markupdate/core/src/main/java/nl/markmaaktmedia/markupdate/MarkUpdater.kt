@@ -89,6 +89,7 @@ class MarkUpdater internal constructor(
     /**
      * [manual] is waar voor de knop. Een controle waar niemand om vroeg blijft stil als hij mislukt: een telefoon zonder verbinding of een
      * repo zonder releases is geen nieuws. Zo'n stille controle laat een kaart die er al staat ook staan, en telt alleen als GitHub antwoordde.
+     * Wordt de aanroeper afgebroken, dan staat alles weer zoals ervoor; een scherm gebruikt liever [checkAsync], dan loopt de controle door.
      */
     suspend fun check(manual: Boolean = true): ReleaseInfo? {
         // Een controle mag een download of installatie die bezig is niet wegvegen.
@@ -96,13 +97,20 @@ class MarkUpdater internal constructor(
         if (before is UpdateState.ReadyToInstall) return before.release
         if (before.isBusy) return null
         val keep = before.takeIf { !manual && it is UpdateState.Available }
-        if (keep == null) _state.value = UpdateState.Checking
+        return if (keep == null) _state.whileChecking(before) { lookUp(manual, null) } else lookUp(manual, keep)
+    }
+
+    /** Vraagt GitHub en zet neer wat eruit komt. [keep] is de kaart die bij een stille controle bleef staan. */
+    private suspend fun lookUp(manual: Boolean, keep: UpdateState?): ReleaseInfo? {
         val release = fetchLatest()
-        if (release != null || noReleaseYet) store.lastCheck = System.currentTimeMillis()
         val newer = release != null && VersionComparator.isNewer(release.versionName, currentVersion)
         // De regels voor de kaart alleen ophalen als ze nodig zijn: er is een nieuwere versie.
         val withNotes = if (newer) release!!.copy(notes = fetchNotes(release)) else null
-        if (release != null || noReleaseYet) store.knownVersion = withNotes?.versionName
+        // Pas nu, en samen: afgebroken tussen die twee door zou hij als gedaan tellen zonder dat de nieuwe versie onthouden is.
+        if (release != null || noReleaseYet) {
+            store.lastCheck = System.currentTimeMillis()
+            store.knownVersion = withNotes?.versionName
+        }
         // De kaart bleef staan tijdens een stille controle: is er intussen op Bijwerken getikt, dan gaat die voor.
         if (_state.value.isBusy) return null
         if (release == null) {
@@ -122,7 +130,7 @@ class MarkUpdater internal constructor(
         get() = this is UpdateState.Downloading || this is UpdateState.ReadyToInstall || this is UpdateState.Installing ||
             this is UpdateState.NeedsPermission || this is UpdateState.AwaitingConfirmation
 
-    /** Zoals [check] en [checkIfDue], voor aanroepers die geen coroutine hebben (Java). */
+    /** Zoals [check] en [checkIfDue], in de eigen scope van de updater: voor een scherm (sluiten breekt de controle niet af) en voor aanroepers in Java. */
     @JvmOverloads
     fun checkAsync(manual: Boolean = true) { scope.launch { check(manual) } }
 

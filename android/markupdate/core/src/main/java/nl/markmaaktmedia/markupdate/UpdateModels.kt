@@ -1,5 +1,8 @@
 package nl.markmaaktmedia.markupdate
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+
 /** Een release zoals GitHub hem publiceert, teruggebracht tot wat de kaart nodig heeft. */
 data class ReleaseInfo(
     val tag: String,
@@ -93,4 +96,19 @@ object VersionComparator {
 internal fun isCheckDue(now: Long, lastCheck: Long, intervalMs: Long, knownVersion: String?, currentVersion: String, freshStart: Boolean): Boolean {
     if (now - lastCheck !in 0 until intervalMs) return true
     return freshStart && knownVersion != null && VersionComparator.isNewer(knownVersion, currentVersion)
+}
+
+/**
+ * Voert een controle uit ([block]) terwijl de toestand op [UpdateState.Checking] staat. Wordt hij afgebroken (het scherm dat hem startte is weg), dan komt
+ * [before] terug. Anders bleef hij op "bezig met controleren" staan: geen kaart en geen balk meer, en ook een controle vanzelf haalde hem daar niet weg.
+ */
+internal suspend fun <T> MutableStateFlow<UpdateState>.whileChecking(before: UpdateState, block: suspend () -> T): T {
+    value = UpdateState.Checking
+    try {
+        return block()
+    } catch (e: CancellationException) {
+        // Alleen als er nog "bezig" staat: wat er intussen is neergezet gaat voor.
+        compareAndSet(UpdateState.Checking, before)
+        throw e
+    }
 }

@@ -58,7 +58,8 @@ UpdateCard(Modifier.padding(top = 8.dp))                    // of UpdateCard(sty
 `checkIfDue` vraagt GitHub hooguit elke zes uur, en daarnaast meteen als er al een nieuwere versie gevonden was en de app opnieuw gestart is: zo staat de
 kaart er na opnieuw openen weer. Een controle zonder antwoord van GitHub telt niet mee, en een stille controle laat een kaart die er staat ook staan.
 
-Een instellingenrij "Nu controleren" gebruikt `MarkUpdate.get().check()`, `state` en `autoCheck` / `setAutoCheck(on)`.
+Een instellingenrij "Nu controleren" gebruikt `MarkUpdate.get().checkAsync()`, `state` en `autoCheck` / `setAutoCheck(on)`. Niet `check()` in de scope van het
+scherm: die wordt afgebroken als het scherm dichtgaat (de toestand van ervoor komt dan terug, maar er is niets gecontroleerd).
 
 Daaronder, in de instellingen, staat `UpdateBar()`: de balk van de kaart zonder Later. Hij staat er alleen als er een nieuwere versie is
 ("Bijwerken naar versie X") en doet bij een tik precies wat Bijwerken op de kaart doet (voortgangsbalk, dan meteen installeren). Zo kan
