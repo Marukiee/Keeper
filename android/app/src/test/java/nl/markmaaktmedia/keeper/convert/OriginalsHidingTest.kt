@@ -113,7 +113,7 @@ class OriginalsHidingTest {
     @Test fun `bij een klaar origineel hoort de nieuwste uitvoer, en hdr volgt uit de naam`() {
         val photo = done(1, "A.jpg", 10_000)
         val entries = OriginalsHiding.matchDone(listOf(photo), listOf(OutputFile(7, "a-sdr.JPG", 70, 10_000), OutputFile(8, "A-HDR.jpg", 80, 10_400), OutputFile(9, "B.jpg", 90, 10_000)), "x/")
-        assertEquals(listOf(HideEntry(1, "A.jpg", 5_000_000, 8, 80, true)), entries)
+        assertEquals(listOf(HideEntry(1, "A.jpg", 5_000_000, 8, 80, true, originalHdr = true)), entries)
         assertEquals(emptyList<Pair<Long, Long>>(), matched(listOf(photo)))
         // Zonder opnametijd van de uitvoer of van het origineel blijft het bij de naam, zolang maar een foto zo heet.
         assertEquals(listOf(1L to 8L), matched(listOf(photo), OutputFile(8, "A-HDR.jpg", 80, 0)))
@@ -148,5 +148,17 @@ class OriginalsHidingTest {
     @Test fun `elk van twee foto's met dezelfde naam vindt zijn eigen uitvoer`() {
         val a = done(1, "A.jpg", 10_000); val b = done(2, "A.jpg", 55_000, "DCIM/Camera/Cshot/x/")
         assertEquals(listOf(1L to 8L, 2L to 9L), matched(listOf(a, b), OutputFile(8, "A-HDR.jpg", 80, 10_000), OutputFile(9, "A.jpg", 90, 55_000)))
+    }
+
+    @Test fun `alleen een origineel met HDR raakt HDR kwijt`() {
+        val hdr = done(1, "A.jpg", 10_000); val plain = done(2, "B.jpg", 20_000).copy(hdr = false); val kept = done(3, "C.jpg", 30_000)
+        // Van een RAW is niet gelezen of hij HDR heeft, dus die telt mee.
+        val raw = done(4, "D.dng", 40_000).copy(hdr = false); val keptRaw = done(5, "E.dng", 50_000).copy(hdr = false)
+        val outputs = listOf("A-SDR.jpg", "B.jpg", "C-HDR.jpg", "D-SDR.jpg", "E-HDR.jpg").mapIndexed { i, name -> OutputFile(10L + i, name, 80, 10_000L * (i + 1)) }
+        val entries = OriginalsHiding.matchDone(listOf(hdr, plain, kept, raw, keptRaw), outputs, "x/")
+        assertEquals(5, entries.size)
+        assertEquals(listOf("A.jpg", "D.dng"), entries.filter { it.losesHdr }.map { it.name })
+        // De bewaarde regel houdt zijn vorm.
+        assertEquals("1|5000000|10|80|0|A.jpg", entries.first().encode())
     }
 }

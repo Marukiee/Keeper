@@ -27,7 +27,7 @@ fun RemoveOriginalsDialog(entries: List<HideEntry>, onConfirm: (List<HideEntry>)
     var withRaws by remember { mutableStateOf(false) }
     val onlyRaws = photos.isEmpty()
     val chosen = if (onlyRaws || withRaws) photos + raws else photos
-    val sdr = chosen.count { !it.hdr }
+    val sdr = chosen.count { it.losesHdr }
     KeeperDialog(
         title = stringResource(if (onlyRaws) R.string.remove_raws_title else R.string.remove_originals_title),
         body = listOfNotNull(

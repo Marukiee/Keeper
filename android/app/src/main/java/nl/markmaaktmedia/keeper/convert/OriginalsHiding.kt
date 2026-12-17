@@ -13,8 +13,14 @@ import kotlin.math.min
  * de uitvoer klaar was. De controle vlak voor het verbergen vergelijkt hiermee wat er dan in MediaStore staat.
  *
  * @param hdr de uitvoer is een Ultra HDR-bestand (HDR behouden): de gain map moet er dan nog in zitten.
+ * @param originalHdr het origineel heeft HDR. Alleen voor de vraag bij "Originelen opruimen" en niet in de bewaarde regel; na teruglezen is het dus onwaar.
  */
-data class HideEntry(val originalId: Long, val name: String, val originalSize: Long, val outputId: Long, val outputSize: Long, val hdr: Boolean) {
+data class HideEntry(
+    val originalId: Long, val name: String, val originalSize: Long, val outputId: Long, val outputSize: Long, val hdr: Boolean, val originalHdr: Boolean = false,
+) {
+    /** Met het origineel verdwijnt ook de HDR. Een foto die nooit HDR had en zo is gekopieerd, raakt niets kwijt. */
+    val losesHdr: Boolean get() = originalHdr && !hdr
+
     /** Een RAW: die gaat alleen mee als Mark dat in de vraag zelf aanzet. */
     val isRaw: Boolean get() = name.endsWith(".dng", ignoreCase = true)
 
@@ -84,7 +90,8 @@ object OriginalsHiding {
             val claims = photos.filter { out in possible.getValue(it.item.id) }
             if (claims.size > 1 && claims.filter { sameMoment(it, out) == true }.singleOrNull() != p) return@mapNotNull null
             val hdr = out.name.substringBeforeLast('.').endsWith(OutputName.Tag.Hdr.suffix, ignoreCase = true)
-            HideEntry(p.item.id, p.item.name, p.item.size, out.id, out.size, hdr)
+            // Van een RAW wordt niet gelezen of hij HDR heeft; zijn camera-versie heeft dat, dus die telt mee.
+            HideEntry(p.item.id, p.item.name, p.item.size, out.id, out.size, hdr, originalHdr = p.hdr || p.item.isDng)
         }
     }
 
