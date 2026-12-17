@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import nl.markmaaktmedia.keeper.R
 import nl.markmaaktmedia.keeper.UiState
+import nl.markmaaktmedia.keeper.scan.CleanupStays
 import nl.markmaaktmedia.keeper.scan.Edit
 import nl.markmaaktmedia.keeper.scan.Photo
 import nl.markmaaktmedia.keeper.scan.Status
@@ -319,19 +320,16 @@ private fun ClearSelectionDialog(count: Int, onConfirm: () -> Unit, onDismiss: (
 @Composable
 private fun CleanupDialog(day: String, photos: List<Photo>, onConfirm: (List<Photo>) -> Unit, onDismiss: () -> Unit) {
     val remove = photos.filter { it.cleanable }
-    val kept = photos.count { it.goesAlong && !it.item.isDng && it.status != Status.LightroomExport }
-    val favorites = photos.count { it.status == Status.NotKept && it.item.isFavorite }
-    val exports = photos.count { it.status == Status.LightroomExport || it.status == Status.Skipped }
-    val raws = photos.count { it.item.isDng }
+    val counts = CleanupStays.of(photos)
     val stays = buildList {
-        if (kept > 0) add(stringResource(R.string.cleanup_kept, kept))
-        if (favorites > 0) add(stringResource(R.string.cleanup_favorites, favorites))
-        if (exports > 0) add(stringResource(R.string.cleanup_exports, exports))
-        if (raws > 0) add(stringResource(R.string.cleanup_raws, raws))
+        if (counts.kept > 0) add(stringResource(R.string.cleanup_kept, counts.kept))
+        if (counts.favorites > 0) add(stringResource(R.string.cleanup_favorites, counts.favorites))
+        if (counts.exports > 0) add(stringResource(R.string.cleanup_exports, counts.exports))
+        if (counts.raws > 0) add(stringResource(R.string.cleanup_raws, counts.raws))
     }
     val body = buildString {
         append(stringResource(R.string.cleanup_body, remove.size, day))
-        if (kept == 0) append("\n\n").append(stringResource(R.string.cleanup_none_kept))
+        if (counts.nothingKept) append("\n\n").append(stringResource(R.string.cleanup_none_kept))
         if (stays.isNotEmpty()) append("\n\n").append(stringResource(R.string.cleanup_stays, stays.joinToString(", ")))
         // Met Mediabeheer vraagt Android niets meer: deze dialoog is dan de enige bevestiging.
         val androidAsks = !LocalContext.current.graph.hider.canManageMedia

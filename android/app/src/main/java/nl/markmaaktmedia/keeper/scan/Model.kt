@@ -128,6 +128,27 @@ data class Summary(
 }
 
 /**
+ * Wat er van een dag blijft staan bij Opruimen, voor de vraag vooraf. Wat er weggaat bepaalt [Photo.cleanable], niet dit.
+ *
+ * @param nothingKept er is die dag nog niets bewaard of omgezet: dan waarschuwt de vraag. Een export die uit zichzelf meegaat is geen keuze van Mark.
+ */
+data class CleanupStays(val kept: Int, val favorites: Int, val exports: Int, val raws: Int, val nothingKept: Boolean) {
+    companion object {
+        fun of(day: List<Photo>): CleanupStays {
+            // Wat al klaar is blijft ook staan en is bekeken, dus dat telt mee zoals het voor het omzetten meetelde.
+            val (exports, rest) = day.partition { it.defaultsOn && it.status != Status.GalleryEdit }
+            return CleanupStays(
+                kept = rest.count { (it.goesAlong || it.status == Status.Done) && !it.item.isDng },
+                favorites = day.count { it.status == Status.NotKept && it.item.isFavorite },
+                exports = exports.size,
+                raws = day.count { it.item.isDng },
+                nothingKept = day.none { it.status == Status.Done || (it.goesAlong && it.status != Status.LightroomExport) },
+            )
+        }
+    }
+}
+
+/**
  * De drie sterktes uit fase 0 (belichting, knie). Hier alleen als keuze met uitleg; de berekening zelf komt in fase 2.
  * Gemeten op de tuinfoto: pixels op wit 1,7% bij normaal, 1,1% bij lichten-behouden.
  */

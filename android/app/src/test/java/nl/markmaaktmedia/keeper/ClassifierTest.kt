@@ -1,6 +1,7 @@
 package nl.markmaaktmedia.keeper
 
 import nl.markmaaktmedia.keeper.scan.Classifier
+import nl.markmaaktmedia.keeper.scan.CleanupStays
 import nl.markmaaktmedia.keeper.scan.Edit
 import nl.markmaaktmedia.keeper.scan.MediaItem
 import nl.markmaaktmedia.keeper.scan.Probe
@@ -120,6 +121,25 @@ class ClassifierTest {
         val raw = item("IMG20261114121000.dng"); val export = item("IMG20261114121100.jpg", path = "Pictures/AdobeLightroom/")
         val photos = Classifier.classify(listOf(bad, good, liked, raw, export), emptyMap(), emptySet(), setOf(good.name), emptySet(), "Pictures/AdobeLightroom/")
         assertEquals(listOf(bad.name), photos.filter { it.cleanable }.map { it.item.name })
+    }
+
+    @Test fun cleanupCountsWhatStaysAlsoAfterConverting() {
+        val lr = "Pictures/AdobeLightroom/"
+        val bad = item("IMG20261114120713.jpg"); val good = item("IMG20261114120816.jpg"); val liked = item("IMG20261114120900.jpg").copy(isFavorite = true)
+        val raw = item("IMG20261114121000.dng"); val export = item("IMG20261114121000.jpg", path = lr); val edit = item("IMG_20261114_130000.jpg")
+        fun stays(items: List<MediaItem>, kept: Set<String> = emptySet(), done: Set<String> = emptySet()) =
+            CleanupStays.of(Classifier.classify(items, emptyMap(), emptySet(), kept, done, lr))
+        val day = listOf(bad, good, liked, raw, export, edit)
+        assertEquals(CleanupStays(kept = 2, favorites = 1, exports = 1, raws = 1, nothingKept = false), stays(day, kept = setOf(good.name)))
+        // Na het omzetten blijft evenveel staan; een klare Galerij-bewerking staat dan bij "export of bewerking".
+        assertEquals(CleanupStays(kept = 1, favorites = 1, exports = 2, raws = 1, nothingKept = false), stays(day, setOf(good.name), done = setOf(good.name, edit.name, "IMG20261114121000-lr.jpg")))
+        assertEquals(CleanupStays(1, 0, 0, 0, nothingKept = false), stays(listOf(bad, good), kept = setOf(good.name), done = setOf(good.name)))
+        // Ook een dag met alleen een bewaarde RAW is bekeken.
+        assertEquals(CleanupStays(0, 0, 0, 1, nothingKept = false), stays(listOf(bad, raw), kept = setOf(raw.name)))
+        // Een export gaat uit zichzelf mee: dat is geen keuze, dus de waarschuwing blijft.
+        assertEquals(CleanupStays(0, 1, 1, 1, nothingKept = true), stays(listOf(bad, liked, raw, export)))
+        // Wat er weggaat verandert niet: alleen wat niet bewaard is.
+        assertEquals(listOf(bad.name), Classifier.classify(day, emptyMap(), emptySet(), setOf(good.name), setOf(good.name), lr).filter { it.cleanable }.map { it.item.name })
     }
 
     @Test fun cameraJpgWithLightroomExportIsNeverCleaned() {
