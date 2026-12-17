@@ -215,7 +215,8 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
         if (permitted) vm.refresh()
     }
     LaunchedEffect(permitted) { if (permitted) vm.refresh() }
-    LaunchedEffect(Unit) { context.graph.updater.checkIfDue() }
+    // Ook als de app al dagen in het geheugen staat; de updater houdt zelf bij of het tijd is.
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { context.graph.updater.checkIfDueAsync() }
 
     // Uiterlijk hoort bij Uiterlijk en taal en gaat daarheen terug; elke andere pagina gaat terug naar het overzicht.
     val pageBack: () -> Unit = { if (page == SettingsPage.Appearance) page = SettingsPage.Look else sub = Sub.None }

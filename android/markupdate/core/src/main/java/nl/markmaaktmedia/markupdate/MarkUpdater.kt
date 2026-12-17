@@ -73,45 +73,54 @@ class MarkUpdater internal constructor(
     /** "Later": de kaart blijft voor deze versie weg tot er een nieuwere is. */
     fun dismiss(tag: String) = store.dismiss(tag)
 
-    /** Bij het openen van de app: hooguit elke [MarkUpdateConfig.checkIntervalMs], en alleen als de gebruiker het niet uitzette. */
+    /**
+     * Bij het openen van de app en elke keer dat hij weer vooraan komt: hooguit elke [MarkUpdateConfig.checkIntervalMs], of meteen als er al een
+     * nieuwere versie gevonden was en de app opnieuw gestart is ([isCheckDue]). Alleen als de gebruiker het niet uitzette.
+     */
     suspend fun checkIfDue() {
         if (!store.autoCheck.value) return
-        if (System.currentTimeMillis() - store.lastCheck < config.checkIntervalMs) return
-        check(manual = false)
+        val due = isCheckDue(
+            now = System.currentTimeMillis(), lastCheck = store.lastCheck, intervalMs = config.checkIntervalMs,
+            knownVersion = store.knownVersion, currentVersion = currentVersion, freshStart = _state.value is UpdateState.Idle,
+        )
+        if (due) check(manual = false)
     }
 
     /**
      * [manual] is waar voor de knop. Een controle waar niemand om vroeg blijft stil als hij mislukt: een telefoon zonder verbinding of een
-     * repo zonder releases is geen nieuws.
+     * repo zonder releases is geen nieuws. Zo'n stille controle laat een kaart die er al staat ook staan, en telt alleen als GitHub antwoordde.
      */
     suspend fun check(manual: Boolean = true): ReleaseInfo? {
         // Een controle mag een download of installatie die bezig is niet wegvegen.
-        when (val busy = _state.value) {
-            is UpdateState.Downloading, is UpdateState.Installing, is UpdateState.NeedsPermission, is UpdateState.AwaitingConfirmation -> return null
-            is UpdateState.ReadyToInstall -> return busy.release
-            else -> Unit
-        }
-        _state.value = UpdateState.Checking
+        val before = _state.value
+        if (before is UpdateState.ReadyToInstall) return before.release
+        if (before.isBusy) return null
+        val keep = before.takeIf { !manual && it is UpdateState.Available }
+        if (keep == null) _state.value = UpdateState.Checking
         val release = fetchLatest()
-        store.lastCheck = System.currentTimeMillis()
+        if (release != null || noReleaseYet) store.lastCheck = System.currentTimeMillis()
+        val newer = release != null && VersionComparator.isNewer(release.versionName, currentVersion)
+        // De regels voor de kaart alleen ophalen als ze nodig zijn: er is een nieuwere versie.
+        val withNotes = if (newer) release!!.copy(notes = fetchNotes(release)) else null
+        if (release != null || noReleaseYet) store.knownVersion = withNotes?.versionName
+        // De kaart bleef staan tijdens een stille controle: is er intussen op Bijwerken getikt, dan gaat die voor.
+        if (_state.value.isBusy) return null
         if (release == null) {
             _state.value = when {
                 noReleaseYet -> UpdateState.UpToDate
                 manual -> UpdateState.Failed(context.getString(R.string.markupdate_reason_unreachable))
-                else -> UpdateState.Idle
+                else -> keep ?: UpdateState.Idle
             }
             return null
         }
-        return if (VersionComparator.isNewer(release.versionName, currentVersion)) {
-            // De regels voor de kaart alleen ophalen als ze nodig zijn: er is een nieuwere versie.
-            val withNotes = release.copy(notes = fetchNotes(release))
-            _state.value = UpdateState.Available(withNotes)
-            withNotes
-        } else {
-            _state.value = UpdateState.UpToDate
-            null
-        }
+        _state.value = if (withNotes != null) UpdateState.Available(withNotes) else UpdateState.UpToDate
+        return withNotes
     }
+
+    /** Er loopt een download of installatie, of hij wacht op de gebruiker. */
+    private val UpdateState.isBusy: Boolean
+        get() = this is UpdateState.Downloading || this is UpdateState.ReadyToInstall || this is UpdateState.Installing ||
+            this is UpdateState.NeedsPermission || this is UpdateState.AwaitingConfirmation
 
     /** Zoals [check] en [checkIfDue], voor aanroepers die geen coroutine hebben (Java). */
     @JvmOverloads

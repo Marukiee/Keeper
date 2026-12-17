@@ -51,9 +51,12 @@ MarkUpdate.init(
 Bij het openen van de app (bijvoorbeeld in de root van de UI) en bovenaan het hoofdscherm:
 
 ```kotlin
-LaunchedEffect(Unit) { MarkUpdate.get().checkIfDue() }      // hooguit elke 6 uur, en alleen als autoCheck aan staat
+LifecycleEventEffect(Lifecycle.Event.ON_START) { MarkUpdate.get().checkIfDueAsync() }   // elke keer dat de app vooraan komt; alleen als autoCheck aan staat
 UpdateCard(Modifier.padding(top = 8.dp))                    // of UpdateCard(style = UpdateCardStyle(successColor = ...))
 ```
+
+`checkIfDue` vraagt GitHub hooguit elke zes uur, en daarnaast meteen als er al een nieuwere versie gevonden was en de app opnieuw gestart is: zo staat de
+kaart er na opnieuw openen weer. Een controle zonder antwoord van GitHub telt niet mee, en een stille controle laat een kaart die er staat ook staan.
 
 Een instellingenrij "Nu controleren" gebruikt `MarkUpdate.get().check()`, `state` en `autoCheck` / `setAutoCheck(on)`.
 

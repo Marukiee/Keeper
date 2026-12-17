@@ -3,6 +3,7 @@ package nl.markmaaktmedia.keeper.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -35,6 +36,8 @@ import nl.markmaaktmedia.keeper.ui.theme.KeeperIcons
 import nl.markmaaktmedia.keeper.ui.theme.LocalAppearance
 import nl.markmaaktmedia.keeper.ui.theme.ThemeMode
 import nl.markmaaktmedia.markupdate.UpdateState
+import nl.markmaaktmedia.markupdate.ui.UpdateBar
+import nl.markmaaktmedia.keeper.ui.update.keeperUpdateStyle
 
 /** De categorieën op het overzicht, in groepen zoals in Tandem; elke opent een eigen pagina. */
 private enum class SettingsCategory(val page: SettingsPage, val title: Int) {
@@ -151,9 +154,7 @@ fun UpdatesScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
                     when (val s = state) {
                         is UpdateState.Checking -> stringResource(R.string.settings_checking)
                         is UpdateState.UpToDate -> stringResource(R.string.settings_up_to_date)
-                        is UpdateState.Available -> stringResource(R.string.update_available, s.release.versionName)
                         is UpdateState.Failed -> s.reason
-                        is UpdateState.Downloading -> stringResource(R.string.update_downloading, (s.progress * 100).toInt())
                         is UpdateState.NeedsPermission -> stringResource(R.string.update_needs_permission)
                         else -> null
                     },
@@ -161,5 +162,7 @@ fun UpdatesScreen(onBack: () -> Unit, contentPadding: PaddingValues) {
                 )
             }
         }
+        // De balk van de updatekaart, ook hier: alleen als er een nieuwere versie is, ook als er op de kaart voor Later gekozen is.
+        item { UpdateBar(Modifier.fillMaxWidth().padding(top = 8.dp), style = keeperUpdateStyle()) }
     }
 }

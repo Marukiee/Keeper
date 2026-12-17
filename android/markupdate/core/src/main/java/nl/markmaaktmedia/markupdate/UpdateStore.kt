@@ -23,6 +23,11 @@ internal class UpdateStore(context: Context) {
         get() = prefs.getLong(LAST_CHECK, 0L)
         set(value) { prefs.edit().putLong(LAST_CHECK, value).apply() }
 
+    /** De nieuwere versie die de laatste controle vond, of null. Zo is de kaart er weer als de app opnieuw opent, ook binnen de zes uur. */
+    var knownVersion: String?
+        get() = prefs.getString(KNOWN_VERSION, null)
+        set(value) { prefs.edit().putString(KNOWN_VERSION, value).apply() }
+
     /** De versie van de app de vorige keer dat hij startte; zo is te zien dat hij sindsdien is bijgewerkt. */
     var lastVersion: String?
         get() = prefs.getString(LAST_VERSION, null)
@@ -48,5 +53,6 @@ internal class UpdateStore(context: Context) {
         const val AUTO_CHECK = "auto_check"
         const val LAST_CHECK = "last_check"
         const val LAST_VERSION = "last_version"
+        const val KNOWN_VERSION = "known_version"
     }
 }

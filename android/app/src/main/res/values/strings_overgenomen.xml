@@ -28,7 +28,5 @@
     <string name="swipe_delete">Delete</string>
     <string name="swipe_pin">Pin</string>
     <string name="swipe_unpin">Unpin</string>
-    <string name="update_available">Keeper %1$s is available</string>
-    <string name="update_downloading">Downloading %1$d%%</string>
     <string name="update_needs_permission">Allow installing from Keeper and come back</string>
 </resources>

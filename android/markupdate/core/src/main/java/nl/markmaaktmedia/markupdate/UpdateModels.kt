@@ -84,3 +84,13 @@ object VersionComparator {
 
     private fun suffix(raw: String): String = normalise(raw).substringAfter('-', "").lowercase()
 }
+
+/**
+ * Is het tijd om vanzelf te controleren? Als de laatste controle langer dan [intervalMs] geleden is, en ook als toen al een nieuwere versie gevonden
+ * is ([knownVersion]) maar de app sindsdien opnieuw gestart is ([freshStart]: de updater weet nog van niets). Zonder dat laatste was de kaart na
+ * opnieuw openen weg tot de zes uur om waren. Staat de klok van de telefoon terug, dan controleert hij ook.
+ */
+internal fun isCheckDue(now: Long, lastCheck: Long, intervalMs: Long, knownVersion: String?, currentVersion: String, freshStart: Boolean): Boolean {
+    if (now - lastCheck !in 0 until intervalMs) return true
+    return freshStart && knownVersion != null && VersionComparator.isNewer(knownVersion, currentVersion)
+}

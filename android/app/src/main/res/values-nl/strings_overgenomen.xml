@@ -28,7 +28,5 @@
     <string name="swipe_delete">Verwijder</string>
     <string name="swipe_pin">Vastpinnen</string>
     <string name="swipe_unpin">Losmaken</string>
-    <string name="update_available">Keeper %1$s is beschikbaar</string>
-    <string name="update_downloading">Downloaden %1$d%%</string>
     <string name="update_needs_permission">Sta installeren vanuit Keeper toe en kom terug</string>
 </resources>
