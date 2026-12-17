@@ -81,8 +81,8 @@ class OriginalsHidingTest {
         assertFalse(OriginalsHiding.eligibleDone(photo(status = Status.Convert)))
         assertFalse(OriginalsHiding.eligibleDone(photo(status = Status.NotKept)))
         assertFalse(OriginalsHiding.eligibleDone(photo("IMG1.dng", mime = "image/x-adobe-dng", status = Status.Done)))
-        // Klaar volgens wat Keeper onthield, maar de uitvoer staat niet meer in de map: dan is het origineel misschien het enige exemplaar.
-        assertFalse(OriginalsHiding.eligibleDone(photo(status = Status.Done).copy(outputGone = true)))
+        // Er is nog een kopie, maar bewerkt of verplaatst: die is niet te controleren, dus het origineel blijft staan.
+        assertFalse(OriginalsHiding.eligibleDone(photo(status = Status.Done).copy(outputElsewhere = true)))
         assertFalse(OriginalsHiding.eligibleDone(photo(status = Status.Done, favorite = true)))
         assertFalse(OriginalsHiding.eligibleDone(photo("IMG_20261114_120713.jpg", status = Status.Done)))
         assertFalse(OriginalsHiding.eligibleDone(photo(path = "Pictures/AdobeLightroom/", status = Status.Done)))

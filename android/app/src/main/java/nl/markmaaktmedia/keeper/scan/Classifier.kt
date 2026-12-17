@@ -26,7 +26,7 @@ object Classifier {
         doneNames: Set<String>,
         lightroomFolder: String,
         rejected: Set<String> = emptySet(),
-        /** Wat al eerder is klaargemaakt, ook als de uitvoer er niet meer staat (regels van [DoneLedger]). */
+        /** Wat al eerder is klaargemaakt en waarvan nog een kopie bestaat, ook onder een andere naam of in een andere map ([DoneLedger.stillThere]). */
         remembered: Set<String> = emptySet(),
     ): List<Photo> {
         val live = items.filterNot(::isIgnored)
@@ -76,7 +76,7 @@ object Classifier {
                 item.isJpeg -> Status.NotKept
                 else -> return@mapNotNull null
             }
-            Photo(item, status, hdr, item.name in rejected, edit, editIds, markedKept = isDone && item.name in kept, outputGone = isDone && !inFolder)
+            Photo(item, status, hdr, item.name in rejected, edit, editIds, markedKept = isDone && item.name in kept, outputElsewhere = isDone && !inFolder)
         }.sortedByDescending { it.item.dateTakenMs.takeIf { t -> t > 0 } ?: it.item.dateAddedMs }
     }
 

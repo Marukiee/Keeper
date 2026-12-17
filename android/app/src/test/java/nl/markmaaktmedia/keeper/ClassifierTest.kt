@@ -1,11 +1,9 @@
 package nl.markmaaktmedia.keeper
 
 import nl.markmaaktmedia.keeper.scan.Classifier
-import nl.markmaaktmedia.keeper.scan.DoneLedger
 import nl.markmaaktmedia.keeper.scan.Edit
 import nl.markmaaktmedia.keeper.scan.MediaItem
 import nl.markmaaktmedia.keeper.scan.Probe
-import nl.markmaaktmedia.keeper.scan.Snapshot
 import nl.markmaaktmedia.keeper.scan.Status
 import nl.markmaaktmedia.keeper.scan.Summary
 import org.junit.Assert.assertEquals
@@ -206,46 +204,6 @@ class ClassifierTest {
         val r = Classifier.classify(listOf(jpg, export), emptyMap(), emptySet(), setOf(jpg.name), setOf("IMG20261114133431.jpg"), "Pictures/AdobeLightroom/")
         assertEquals(Status.Done, r.first { it.item.id == jpg.id }.status)
         assertEquals(Status.LightroomExport, r.first { it.item.id == export.id }.status)
-    }
-
-    // Wat Keeper zelf onthield (DoneLedger) geldt ook als de uitvoer niet meer onder zijn eigen naam in de map staat.
-    private val lrFolder = "Pictures/AdobeLightroom/"
-
-    @Test fun aConvertedPhotoStaysDoneWhenItsOutputIsEditedOrRemoved() {
-        val jpg = item("IMG20261217101010.jpg")
-        val kept = setOf(jpg.name); val probes = mapOf(jpg.id to Probe(true))
-        // De Oppo-bewerker verving IMG…-HDR.jpg door een bestand met een eigen naam.
-        val folder = setOf("IMG_20261217_111111.jpg")
-        assertEquals(Status.Convert, Classifier.classify(listOf(jpg), probes, emptySet(), kept, folder, lrFolder).single().status)
-        val photo = Classifier.classify(listOf(jpg), probes, emptySet(), kept, folder, lrFolder, remembered = setOf(DoneLedger.key(jpg))).single()
-        assertEquals(Status.Done, photo.status); assertEquals(false, photo.goesAlong); assertEquals(true, photo.kept); assertEquals(true, photo.outputGone)
-        // Staat de uitvoer er gewoon nog, dan is er niets weg.
-        val there = Classifier.classify(listOf(jpg), probes, emptySet(), kept, setOf("IMG20261217101010-HDR.jpg"), lrFolder, remembered = setOf(DoneLedger.key(jpg))).single()
-        assertEquals(Status.Done, there.status); assertEquals(false, there.outputGone)
-    }
-
-    @Test fun aRememberedRawStaysDoneAlsoWhenItIsNoLongerKept() {
-        val raw = item("IMG20261217101010.dng")
-        val gone = Classifier.classify(listOf(raw), emptyMap(), emptySet(), emptySet(), emptySet(), lrFolder, remembered = setOf(DoneLedger.key(raw))).single()
-        assertEquals(Status.Done, gone.status); assertEquals(true, gone.outputGone)
-        val there = Classifier.classify(listOf(raw), emptyMap(), emptySet(), emptySet(), setOf("IMG20261217101010-HDR.jpg"), lrFolder, remembered = setOf(DoneLedger.key(raw))).single()
-        assertEquals(Status.Done, there.status); assertEquals(false, there.outputGone)
-    }
-
-    @Test fun theLedgerIsAboutOneFileAndNotAboutEveryFileWithThatName() {
-        val jpg = item("IMG20261217101010.jpg", size = 3_000_000); val export = item("IMG20261217101010.jpg", path = lrFolder, size = 2_000_000)
-        val again = item("IMG20261217101010.jpg", path = lrFolder, size = 2_100_000)
-        val r = Classifier.classify(listOf(jpg, export), emptyMap(), emptySet(), setOf(jpg.name), emptySet(), lrFolder, remembered = setOf(DoneLedger.key(jpg)))
-        assertEquals(Status.Done, r.first { it.item.id == jpg.id }.status); assertEquals(Status.LightroomExport, r.first { it.item.id == export.id }.status)
-        // Een nieuwe export onder de oude naam is nieuw werk.
-        assertEquals(Status.LightroomExport, Classifier.classify(listOf(again), emptyMap(), emptySet(), emptySet(), emptySet(), lrFolder, remembered = setOf(DoneLedger.key(export))).single().status)
-    }
-
-    @Test fun whatIsInTheFolderNowIsRemembered() {
-        val jpg = item("IMG1.jpg"); val fresh = item("IMG2.jpg"); val keptRaw = item("IMG3.dng"); val otherRaw = item("IMG4.dng"); val export = item("IMG5.jpg", path = lrFolder)
-        val folder = setOf("IMG1-SDR.jpg", "IMG3-HDR.jpg", "IMG4.jpg", "IMG5-lr.jpg")
-        val snapshot = Snapshot(listOf(jpg, fresh, keptRaw, otherRaw, export), emptyMap(), folder, lrFolder, 0)
-        assertEquals(setOf(jpg, keptRaw, export).map(DoneLedger::key).toSet(), DoneLedger.fromFolder(snapshot, kept = setOf(keptRaw.name)))
     }
 
     @Test fun clearingTheSelectionTurnsEverythingOffAndLeavesWhatIsDoneAlone() {

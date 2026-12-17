@@ -70,10 +70,10 @@ data class Photo(
      */
     val markedKept: Boolean = false,
     /**
-     * Alleen bij [Status.Done]: klaar volgens [DoneLedger], maar er staat geen uitvoer onder de eigen naam meer in de map (bewerkt, verplaatst of
-     * verwijderd). De foto gaat niet vanzelf nog een keer mee; opnieuw klaarmaken kan in het menu van de viewer.
+     * Alleen bij [Status.Done]: er is nog een kopie ([DoneLedger]), maar niet meer onder de eigen naam in de uitvoermap (bewerkt in de Galerij of
+     * verplaatst). De foto gaat niet vanzelf nog een keer mee.
      */
-    val outputGone: Boolean = false,
+    val outputElsewhere: Boolean = false,
 ) {
     /** Gaat mee naar de uitvoermap. */
     val goesAlong get() = status in ALONG

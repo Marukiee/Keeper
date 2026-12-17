@@ -18,6 +18,9 @@ object OutputName {
     /** Wat er achter de naam komt: de soort van het bestand dat Keeper schrijft. */
     enum class Tag(val suffix: String) { None(""), Sdr("-SDR"), Hdr("-HDR") }
 
+    /** Heeft deze bestandsnaam de soort aan het eind (`-SDR` of `-HDR`), dus schreef Keeper hem zelf? */
+    fun isTagged(name: String): Boolean = name.substringBeforeLast('.').let { stem -> Tag.entries.any { it != Tag.None && stem.endsWith(it.suffix, ignoreCase = true) } }
+
     /**
      * Een nieuwe versie naast wat er al staat: dezelfde naam als die vrij is, anders `naam-2.jpg`, `naam-3.jpg`, enzovoort. [taken] zijn
      * namen in kleine letters. Een nieuwe versie heet zo nooit hetzelfde als de eerste, dus "klaar" (zie hierboven) blijft op de eerste kijken.

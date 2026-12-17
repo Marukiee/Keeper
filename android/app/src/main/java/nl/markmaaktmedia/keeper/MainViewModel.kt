@@ -38,7 +38,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     val state: StateFlow<UiState> = combine(snapshot, choices(), sizeEstimate()) { snap, choices, estimate ->
         if (snap == null) UiState() else {
-            val photos = Classifier.classify(snap.items, snap.probes, choices.skipped, choices.kept, snap.doneNames, snap.lightroomFolder, choices.rejected, choices.done)
+            val photos = Classifier.classify(snap.items, snap.probes, choices.skipped, choices.kept, snap.doneNames, snap.lightroomFolder, choices.rejected, DoneLedger.stillThere(snap, choices.done))
             UiState(false, photos, Classifier.summarize(photos, estimate.bitsPerPixel, estimate.autoResolution, estimate.keepsHdr), snap.sinceMs)
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, UiState())
@@ -61,7 +61,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val snap = graph.scanner.scan()
             snapshot.value = snap
-            // Wat nu in de uitvoermap staat onthouden, zodat het klaar blijft als het bestand daar later bewerkt, verplaatst of weggehaald wordt.
+            // Onthouden welke kopieën er nu staan, zodat een foto klaar blijft als zijn kopie later bewerkt of verplaatst wordt.
             val kept = graph.prefs.cameraVersion.first()
             graph.prefs.rememberDone(withContext(Dispatchers.Default) { DoneLedger.fromFolder(snap, kept) })
         }

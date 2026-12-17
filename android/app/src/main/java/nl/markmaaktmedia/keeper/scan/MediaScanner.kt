@@ -24,10 +24,14 @@ import kotlin.coroutines.resume
 data class Snapshot(
     val items: List<MediaItem>,
     val probes: Map<Long, Probe>,
-    val doneNames: Set<String>,
+    /** Wat er in de uitvoermap staat, plus de kopieën die Keeper maakte en die nu ergens anders staan. */
+    val outputs: List<Output>,
     val lightroomFolder: String,
     val sinceMs: Long,
-)
+) {
+    /** De namen in de uitvoermap, zodat een foto niet twee keer klaargemaakt wordt. */
+    val doneNames: Set<String> = outputs.filter { it.inFolder }.map { it.name }.toSet()
+}
 
 /** Alleen lezen: MediaStore en de kop van elke JPEG. Er wordt niets geschreven, gewijzigd of verwijderd. */
 class MediaScanner(private val context: Context, private val prefs: KeeperPrefs) {
@@ -61,7 +65,7 @@ class MediaScanner(private val context: Context, private val prefs: KeeperPrefs)
                 .associate { it.id to probe(it) }
             // Wat niet meer in de lijst staat, hoeft niet bewaard te blijven.
             probes.keys.retainAll(probed.keys)
-            Snapshot(items, probed, doneNames(output), lightroom, since).also { last = key to it }
+            Snapshot(items, probed, outputs(output, DoneLedger.outputIds(prefs.done.first())), lightroom, since).also { last = key to it }
         }
     }
 
@@ -84,12 +88,17 @@ class MediaScanner(private val context: Context, private val prefs: KeeperPrefs)
         return out
     }
 
-    /** Wat al in de uitvoermap staat, zodat een foto niet twee keer klaargemaakt wordt. */
-    private fun doneNames(output: String): Set<String> {
-        val out = HashSet<String>()
-        context.contentResolver.query(files, arrayOf(C.DISPLAY_NAME), "${C.RELATIVE_PATH} LIKE ?", arrayOf("$output%"), null)?.use {
-            while (it.moveToNext()) it.getString(0)?.let(out::add)
+    /** Wat er in de uitvoermap staat, en welke van [known] (kopieën die Keeper maakte) nog ergens anders staan. De prullenbak telt niet mee: die slaat MediaStore over. */
+    private fun outputs(folder: String, known: Set<Long>): List<Output> {
+        val out = ArrayList<Output>()
+        fun read(selection: String, args: Array<String>?, inFolder: Boolean) {
+            context.contentResolver.query(files, arrayOf(C._ID, C.DISPLAY_NAME, C.DATE_TAKEN), selection, args, null)?.use {
+                while (it.moveToNext()) out += Output(it.getLong(0), it.getString(1) ?: continue, it.getLong(2), inFolder)
+            }
         }
+        read("${C.RELATIVE_PATH} LIKE ?", arrayOf("$folder%"), true)
+        val found = out.map { it.id }.toSet()
+        (known - found).chunked(500).forEach { ids -> read("${C._ID} IN (${ids.joinToString(",")})", null, false) }
         return out
     }
 

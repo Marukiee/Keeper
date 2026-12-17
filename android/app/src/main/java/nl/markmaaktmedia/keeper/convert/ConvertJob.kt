@@ -116,7 +116,7 @@ class ConvertJob(private val context: Context, private val prefs: KeeperPrefs, p
         // Een nieuwe versie begint bij een foto die al klaar is: voor de indeling telt dat niet, voor de namen wel.
         val done = if (options.newVersion) emptySet() else existing
         // Hetzelfde geldt voor wat Keeper onthield: niet in een testmap, en niet als er juist een nieuwe versie gevraagd is.
-        val remembered = if (options.folder == null && !options.newVersion) prefs.done.first() else emptySet()
+        val remembered = if (options.folder == null && !options.newVersion) DoneLedger.stillThere(snapshot, prefs.done.first()) else emptySet()
         val photos = Classifier.classify(snapshot.items, snapshot.probes, skippedNames, kept, done, snapshot.lightroomFolder, prefs.rejected.first(), remembered)
             .filter { only == null || it.item.id in only }
         val folder = OutputStore.folder(options.folder ?: prefs.outputFolder.first())
@@ -153,7 +153,7 @@ class ConvertJob(private val context: Context, private val prefs: KeeperPrefs, p
         var hdrKept = 0
         var resizedCount = 0
         val written = ArrayList<String>()
-        // Wat eerder gedaan is blijft met rust, ook als de uitvoer intussen bewerkt, verplaatst of verwijderd is (DoneLedger).
+        // Wat eerder gedaan is blijft met rust, ook als de kopie intussen bewerkt of verplaatst is (DoneLedger). Wat Mark verwijderd heeft, is weer aan de beurt.
         val alreadyDone = photos.count { it.status == Status.Done }
         var skipped = plan.existing.size + alreadyDone
         var bytesIn = 0L
@@ -180,7 +180,7 @@ class ConvertJob(private val context: Context, private val prefs: KeeperPrefs, p
                 bytesIn += result.bytesIn
                 bytesOut += result.bytesOut
                 written += step.outName
-                if (options.folder == null) remember(step.photo.item)
+                if (options.folder == null) remember(step.photo.item, result.outputId)
                 if (hideOn && OriginalsHiding.eligible(step.photo, step.how, wholeRun)) {
                     val item = step.photo.item
                     val keptHdr = step.how == How.Convert && !result.copiedAsIs && photoSettings.keepsHdr
@@ -204,8 +204,8 @@ class ConvertJob(private val context: Context, private val prefs: KeeperPrefs, p
     }
 
     /** De uitvoer staat er; lukt het onthouden niet, dan is de foto nog steeds klaar (de naam in de map zegt het ook) en geen mislukte foto. */
-    private suspend fun remember(item: MediaItem) = try {
-        prefs.rememberDone(setOf(DoneLedger.key(item)))
+    private suspend fun remember(item: MediaItem, outputId: Long) = try {
+        prefs.rememberDone(setOf(DoneLedger.line(item, outputId)))
     } catch (e: java.io.IOException) {
         android.util.Log.w("KeeperConvert", "kon ${item.name} niet onthouden", e)
         Unit
