@@ -63,7 +63,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             snapshot.value = snap
             // Onthouden welke kopieën er nu staan, zodat een foto klaar blijft als zijn kopie later bewerkt of verplaatst wordt.
             val kept = graph.prefs.cameraVersion.first()
-            graph.prefs.rememberDone(withContext(Dispatchers.Default) { DoneLedger.fromFolder(snap, kept) })
+            // Lukt het opslaan niet (de opslag is vol), dan werkt de app gewoon door; de volgende keer komt het alsnog in de lijst.
+            try {
+                graph.prefs.rememberDone(withContext(Dispatchers.Default) { DoneLedger.fromFolder(snap, kept) })
+            } catch (e: java.io.IOException) {
+                android.util.Log.w("KeeperConvert", "kon niet onthouden wat al klaar is", e)
+            }
         }
     }
 

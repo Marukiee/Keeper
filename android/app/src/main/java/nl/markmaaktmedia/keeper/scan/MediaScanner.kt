@@ -58,18 +58,23 @@ class MediaScanner(private val context: Context, private val prefs: KeeperPrefs)
             val generation = runCatching { MediaStore.getGeneration(context, MediaStore.VOLUME_EXTERNAL) }.getOrDefault(-1L)
             val key = ScanKey(generation, since, lightroom, output, cshot)
             last?.let { (was, snapshot) -> if (generation >= 0 && was == key) return@withContext snapshot }
-            val items = query(since, lightroom, cshot)
+            // Is er iets niet te lezen, dan is deze uitkomst niet af: wel gebruiken, niet bewaren. Anders bleef een HDR-foto als gewone JPG gelden tot er iets in
+            // MediaStore veranderde, en ging hij op volle grootte als kopie mee.
+            var complete = true
+            val failed = { complete = false }
+            val items = query(since, lightroom, cshot, failed)
             val probed = items
                 // Ook Galerij-bewerkingen: die van de Oppo houden de gain map van het origineel (gemeten), dus ze moeten net als een camera-JPG naar SDR.
                 .filter { it.isJpeg && !Classifier.isIgnored(it) && !it.relativePath.startsWith(lightroom, ignoreCase = true) }
-                .associate { it.id to probe(it) }
+                .associate { it.id to probe(it, failed) }
             // Wat niet meer in de lijst staat, hoeft niet bewaard te blijven.
             probes.keys.retainAll(probed.keys)
-            Snapshot(items, probed, outputs(output, DoneLedger.outputIds(prefs.done.first())), lightroom, since).also { last = key to it }
+            Snapshot(items, probed, outputs(output, DoneLedger.outputIds(prefs.done.first()), failed), lightroom, since).also { if (complete) last = key to it }
         }
     }
 
-    private fun query(sinceMs: Long, lightroom: String, includeCshot: Boolean): List<MediaItem> {
+    /** [failed] wordt aangeroepen als MediaStore geen antwoord geeft; net zo bij [outputs] en [probe]. */
+    private fun query(sinceMs: Long, lightroom: String, includeCshot: Boolean, failed: () -> Unit): List<MediaItem> {
         val selection = buildString {
             append("${C.MIME_TYPE} LIKE 'image/%' AND ${C.DATE_ADDED} >= ? AND (${C.RELATIVE_PATH} LIKE ? OR ${C.RELATIVE_PATH} LIKE ?)")
             if (!includeCshot) append(" AND ${C.RELATIVE_PATH} NOT LIKE 'DCIM/Camera/Cshot%'")
@@ -84,7 +89,7 @@ class MediaScanner(private val context: Context, private val prefs: KeeperPrefs)
                     width = cur.getInt(6), height = cur.getInt(7), mime = cur.getString(8).orEmpty(), isFavorite = cur.getInt(9) == 1,
                 )
             }
-        }
+        } ?: failed()
         return out
     }
 
@@ -92,25 +97,26 @@ class MediaScanner(private val context: Context, private val prefs: KeeperPrefs)
      * Wat er in de uitvoermap staat, en welke van [known] (kopieën die Keeper maakte) nog ergens anders staan. De prullenbak telt niet mee: die van Android slaat
      * MediaStore zelf over, en een galerij die weggegooide foto's in een verborgen map bewaart valt af op die map ([VISIBLE]).
      */
-    private fun outputs(folder: String, known: Set<Long>): List<Output> {
+    private fun outputs(folder: String, known: Set<Long>, failed: () -> Unit): List<Output> {
         val out = ArrayList<Output>()
         fun read(selection: String, args: Array<String>?, inFolder: Boolean) {
             context.contentResolver.query(files, arrayOf(C._ID, C.DISPLAY_NAME, C.DATE_TAKEN), "$selection AND $VISIBLE", args, null)?.use {
                 while (it.moveToNext()) out += Output(it.getLong(0), it.getString(1) ?: continue, it.getLong(2), inFolder)
-            }
+            } ?: failed()
         }
         read("${C.RELATIVE_PATH} LIKE ?", arrayOf("$folder%"), true)
         val found = out.map { it.id }.toSet()
         // Lukt het zoeken naar verplaatste kopieën niet, dan tellen die als weg; de app moet er niet op stuklopen.
-        runCatching { (known - found).chunked(500).forEach { ids -> read("${C._ID} IN (${ids.joinToString(",")})", null, false) } }
+        runCatching { (known - found).chunked(500).forEach { ids -> read("${C._ID} IN (${ids.joinToString(",")})", null, false) } }.onFailure { failed() }
         return out
     }
 
-    private fun probe(item: MediaItem): Probe {
+    private fun probe(item: MediaItem, failed: () -> Unit): Probe {
         probes[item.id]?.let { (size, probe) -> if (size == item.size) return probe }
         val read = runCatching { context.contentResolver.openInputStream(imageUri(item.id))?.use { UltraHdrProbe.probe(it, item.size) } }.getOrNull()
         // Een mislukte lezing (bestand weg, geen rechten) wordt niet onthouden: de volgende scan probeert het opnieuw.
-        return read?.also { probes[item.id] = item.size to it } ?: Probe(hasGainMap = false)
+        if (read == null) failed() else probes[item.id] = item.size to read
+        return read ?: Probe(hasGainMap = false)
     }
 
     /** Een voorbeeld voor in de lijst. DNG's geven hun ingebedde preview. Null als Android er geen kan maken. */
