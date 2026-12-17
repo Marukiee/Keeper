@@ -9,6 +9,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import nl.markmaaktmedia.keeper.data.KeeperPrefs
 import nl.markmaaktmedia.keeper.scan.MediaItem
@@ -23,6 +24,15 @@ sealed interface ConvertState {
     ) : ConvertState
     data class Finished(val report: ConvertReport) : ConvertState
 }
+
+// Deze twee gaan in één stap: zet de run er net tussendoor een andere toestand neer, dan mag die niet overschreven worden. Een verslag dat weer "bezig" werd,
+// hield elke volgende run tegen.
+
+/** Pauzeren is gevraagd: alleen te zien als er nog een run loopt. */
+internal fun MutableStateFlow<ConvertState>.markPausing() = update { if (it is ConvertState.Running) it.copy(pausing = true) else it }
+
+/** Het verslag is gezien: terug naar rust, maar alleen als er nu een verslag staat. */
+internal fun MutableStateFlow<ConvertState>.clearReport() = update { if (it is ConvertState.Finished) ConvertState.Idle else it }
 
 /**
  * De ene run die er tegelijk kan zijn, en wat het scherm en de melding ervan tonen. De run zelf loopt in een voorgrondservice
@@ -56,9 +66,12 @@ class ConvertRepository(private val context: Context, private val prefs: KeeperP
     internal fun begin() {
         synchronized(this) {
             if (running?.isActive == true) return
+            // Normaal zette [start] dit al. Brengt Android alleen de service terug in een nieuw proces, dan staat er nog rust, en daarbij stopt de service.
+            _state.update { if (it is ConvertState.Running) it else ConvertState.Running() }
             running = scope.launch {
                 val report = try {
-                    job.run({ p -> _state.value = ConvertState.Running(p.index, p.total, p.name, p.fraction, p.item, p.how, p.alreadyDone, stop, p.keepsHdr) }, { stop }, options)
+                    // `stop` pas in de stap zelf lezen, anders kan de voortgang een net gevraagde pauze weer van het scherm halen.
+                    job.run({ p -> _state.update { ConvertState.Running(p.index, p.total, p.name, p.fraction, p.item, p.how, p.alreadyDone, stop, p.keepsHdr) } }, { stop }, options)
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (t: Throwable) {
@@ -79,11 +92,9 @@ class ConvertRepository(private val context: Context, private val prefs: KeeperP
      */
     fun requestPause() {
         stop = true
-        (_state.value as? ConvertState.Running)?.let { _state.value = it.copy(pausing = true) }
+        _state.markPausing()
     }
 
     /** Het verslag is gezien: terug naar rust. */
-    fun acknowledge() {
-        if (_state.value is ConvertState.Finished) _state.value = ConvertState.Idle
-    }
+    fun acknowledge() = _state.clearReport()
 }

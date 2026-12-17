@@ -59,7 +59,8 @@ class ConvertService : Service() {
                             finish(state.report)
                             return@collect
                         }
-                        ConvertState.Idle -> Unit
+                        // Het verslag is al gezien en gesloten voordat het hier langskwam (de pauze hierboven slaat standen over).
+                        ConvertState.Idle -> finish(null)
                     }
                 }
             }
@@ -67,16 +68,23 @@ class ConvertService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun finish(report: ConvertReport) {
+    /** De run is afgelopen: alles opruimen, met het verslag als melding. [report] is null als Mark het verslag in de app al gezien heeft. */
+    private fun finish(report: ConvertReport?) {
         stopForeground(STOP_FOREGROUND_REMOVE)
-        NotificationManagerCompat.from(this).notifyIfAllowed(DONE_ID, doneNotification(report))
+        if (report != null) NotificationManagerCompat.from(this).notifyIfAllowed(DONE_ID, doneNotification(report))
         releaseWakeLock()
         stopSelf()
     }
 
     /** Android 15 geeft een dataSync-service een tijdgrens; daarna stoppen we netjes in plaats van gedood te worden. */
     override fun onTimeout(startId: Int, fgsType: Int) {
-        applicationContext.graph.converter.requestPause()
+        val repository = applicationContext.graph.converter
+        // Loopt er niets meer, dan valt er niets te pauzeren en moet de service zelf weg, anders stopt Android de app.
+        when (val state = repository.state.value) {
+            is ConvertState.Running -> repository.requestPause()
+            is ConvertState.Finished -> finish(state.report)
+            ConvertState.Idle -> finish(null)
+        }
     }
 
     override fun onDestroy() {
