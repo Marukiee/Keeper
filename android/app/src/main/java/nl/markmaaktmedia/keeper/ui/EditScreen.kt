@@ -130,7 +130,11 @@ fun EditScreen(photos: List<Photo>, onCameraVersion: (Photo, Boolean) -> Unit, o
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             // Het gewicht volgt de lengte van de teksten, anders wordt "Lightroom" naast de prullenbak afgekapt.
                             PrimaryPillButton(
-                                stringResource(R.string.edit_open), { scope.launch { LookLauncher.open(context, photo, effective(photo)) } },
+                                stringResource(R.string.edit_open), {
+                                    // Koos Mark er geen en is het raden nog bezig, dan nu voor deze foto raden: anders ging de RAW zonder preset open.
+                                    if (photo.item.id in picked || photo.item.id in guesses) scope.launch { LookLauncher.open(context, photo, effective(photo)) }
+                                    else openInLightroom(scope, context, photo, photos, defaultId)
+                                },
                                 Modifier.weight(1.12f), icon = KeeperIcons.OpenInNew,
                             )
                             if (chosen) SecondaryPillButton(stringResource(R.string.edit_camera_undo), { onCameraVersion(photo, false) }, Modifier.weight(1f))
