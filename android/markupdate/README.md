@@ -167,3 +167,7 @@ Het script weigert te draaien vanuit een kopie (een map met `BRON`).
    versievergelijking, maar installeert de release wel als aparte app. Een echte update zie je pas met de release over de release.
 7. **iOS (TestFlight)** toont geen kaart: de app kan geen nieuwere build zien.
 8. Of een stille update doorgaat terwijl de app voorin staat is niet bekeken; zo niet, dan opent de systeemvraag vanzelf.
+9. **Controles die iets zeggen** (2026-12-21, uit een review van Bordeaux). Een hergebruikte download wordt opnieuw tegen de som gecontroleerd:
+   de lengte zegt niet dat het hetzelfde bestand is. Een `.sha256` met een foutstatus of zonder som erin heet niet "beschadigd" maar zegt wat er
+   mis is. Te vaak gevraagd (403 met `x-ratelimit-remaining: 0`, of 429) zegt wanneer het weer mag, niet "GitHub is niet bereikbaar"; een andere
+   fout van GitHub noemt de status.

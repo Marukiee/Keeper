@@ -11,4 +11,8 @@
     <string name="markupdate_reason_no_apk">This version has no app file</string>
     <string name="markupdate_reason_status">The download failed (status %1$d)</string>
     <string name="markupdate_reason_unreachable">GitHub cannot be reached</string>
+    <string name="markupdate_reason_github_status">GitHub answered with an error (status %1$d)</string>
+    <string name="markupdate_reason_no_checksum">The checksum of the download could not be read</string>
+    <string name="markupdate_reason_rate_limited">GitHub allows only so many checks an hour. Try again later</string>
+    <string name="markupdate_reason_rate_limited_until">GitHub allows only so many checks an hour. Try again after %1$s</string>
 </resources>

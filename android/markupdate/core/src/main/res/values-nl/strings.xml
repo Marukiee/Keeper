@@ -11,4 +11,8 @@
     <string name="markupdate_reason_no_apk">Bij die versie zit geen appbestand</string>
     <string name="markupdate_reason_status">Het downloaden mislukte (status %1$d)</string>
     <string name="markupdate_reason_unreachable">GitHub is niet bereikbaar</string>
+    <string name="markupdate_reason_github_status">GitHub gaf een fout (status %1$d)</string>
+    <string name="markupdate_reason_no_checksum">De controlesom van de download kon niet worden gelezen</string>
+    <string name="markupdate_reason_rate_limited">GitHub staat maar zoveel controles per uur toe. Probeer het later opnieuw</string>
+    <string name="markupdate_reason_rate_limited_until">GitHub staat maar zoveel controles per uur toe. Probeer het na %1$s opnieuw</string>
 </resources>

@@ -8,12 +8,14 @@ import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.text.format.DateFormat
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import java.io.Closeable
 import java.io.File
 import java.security.MessageDigest
+import java.util.Date
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -28,6 +30,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 
 /** Voor aanroepers in Java: krijgt elke nieuwe [UpdateState], op de hoofdthread. */
 fun interface UpdateListener {
@@ -116,7 +119,7 @@ class MarkUpdater internal constructor(
         if (release == null) {
             _state.value = when {
                 noReleaseYet -> UpdateState.UpToDate
-                manual -> UpdateState.Failed(context.getString(R.string.markupdate_reason_unreachable))
+                manual -> UpdateState.Failed(checkFailure ?: context.getString(R.string.markupdate_reason_unreachable))
                 else -> keep ?: UpdateState.Idle
             }
             return null
@@ -150,8 +153,13 @@ class MarkUpdater internal constructor(
     @Volatile
     private var noReleaseYet = false
 
+    /** Wat GitHub bij de laatste controle anders zei dan een release, voor de foutkaart; null als het niet te bereiken was. */
+    @Volatile
+    private var checkFailure: String? = null
+
     private suspend fun fetchLatest(): ReleaseInfo? = withContext(Dispatchers.IO) {
         noReleaseYet = false
+        checkFailure = null
         val request = Request.Builder()
             .url("https://api.github.com/repos/${config.owner}/${config.repo}/releases/latest")
             .header("Accept", "application/vnd.github+json")
@@ -161,12 +169,33 @@ class MarkUpdater internal constructor(
         runCatching {
             client.newCall(request).execute().use { response ->
                 if (response.code == 404) noReleaseYet = true
-                if (!response.isSuccessful) return@use null
+                if (!response.isSuccessful) {
+                    checkFailure = failureFor(response)
+                    return@use null
+                }
                 parseRelease(response.body?.string().orEmpty(), config.apkAsset, releasesPageUrl)
             }
         }.getOrElse { error ->
             Log.w(TAG, "Could not read the releases feed", error)
             null
+        }
+    }
+
+    /**
+     * Wat de foutkaart zegt bij een antwoord dat geen release is. Te vaak gevraagd heette eerst "GitHub is niet
+     * bereikbaar", terwijl het na een tijdje vanzelf weer gaat.
+     */
+    private fun failureFor(response: Response): String? {
+        val remaining = response.header("x-ratelimit-remaining")
+        val retryAfter = response.header("retry-after")
+        return when {
+            response.code == 404 -> null
+            isRateLimited(response.code, remaining, retryAfter) -> {
+                val at = retryAt(System.currentTimeMillis(), response.header("x-ratelimit-reset"), retryAfter)
+                if (at == null) context.getString(R.string.markupdate_reason_rate_limited)
+                else context.getString(R.string.markupdate_reason_rate_limited_until, DateFormat.getTimeFormat(context).format(Date(at)))
+            }
+            else -> context.getString(R.string.markupdate_reason_github_status, response.code)
         }
     }
 
@@ -276,10 +305,15 @@ class MarkUpdater internal constructor(
             return null
         }
         val target = File(updatesDir(), "${config.repo}-${release.versionName}.apk")
-        // Een gedane download van een eerdere poging, bijvoorbeeld een die de installer annuleerde, wordt hergebruikt.
+        // Een gedane download van een eerdere poging, bijvoorbeeld een die de installer annuleerde, wordt hergebruikt, maar
+        // alleen als hij nog klopt met de som: de lengte zegt niet dat het hetzelfde bestand is.
         if (release.apkSizeBytes > 0 && target.length() == release.apkSizeBytes) {
-            _state.value = UpdateState.ReadyToInstall(release, target.absolutePath)
-            return target
+            val intact = withContext(Dispatchers.IO) { runCatching { verify(release, sha256(target)) }.isSuccess }
+            if (intact) {
+                _state.value = UpdateState.ReadyToInstall(release, target.absolutePath)
+                return target
+            }
+            target.delete()
         }
         _state.value = UpdateState.Downloading(release, 0f)
         return withContext(Dispatchers.IO) {
@@ -311,12 +345,7 @@ class MarkUpdater internal constructor(
                         }
                     }
                 }
-                release.sha256Url?.let { shaUrl ->
-                    val expected = client.newCall(Request.Builder().url(shaUrl).build()).execute().use { it.body?.string().orEmpty() }
-                        .trim().split(Regex("\\s+")).firstOrNull()?.lowercase()
-                    val actual = digest.digest().joinToString("") { "%02x".format(it) }
-                    check(expected == null || expected == actual) { context.getString(R.string.markupdate_reason_damaged) }
-                }
+                verify(release, digest.digest().hex())
                 cleanUpOldDownloads(keepFileName = target.name)
                 _state.value = UpdateState.ReadyToInstall(release, target.absolutePath)
                 target
@@ -328,6 +357,34 @@ class MarkUpdater internal constructor(
             }
         }
     }
+
+    /**
+     * Gooit met de reden als [actual] niet de som bij [release] is. Zonder `.sha256` bij de release is er niets om mee
+     * te vergelijken. Een foutpagina in plaats van de som (een status als 404 of 503) heette eerst "beschadigd".
+     */
+    private fun verify(release: ReleaseInfo, actual: String) {
+        val url = release.sha256Url ?: return
+        val expected = client.newCall(Request.Builder().url(url).header("User-Agent", config.appName).build()).execute().use { response ->
+            if (!response.isSuccessful) error(context.getString(R.string.markupdate_reason_status, response.code))
+            parseSha256(response.body?.string().orEmpty())
+        } ?: error(context.getString(R.string.markupdate_reason_no_checksum))
+        check(expected == actual) { context.getString(R.string.markupdate_reason_damaged) }
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val read = input.read(buffer)
+                if (read == -1) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().hex()
+    }
+
+    private fun ByteArray.hex(): String = joinToString("") { "%02x".format(it) }
 
     fun canRequestInstalls(): Boolean = context.packageManager.canRequestPackageInstalls()
 
