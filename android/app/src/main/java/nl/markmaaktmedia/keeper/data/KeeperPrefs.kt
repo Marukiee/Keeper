@@ -32,6 +32,7 @@ class KeeperPrefs(private val context: Context) {
         val cameraVersion = stringSetPreferencesKey("camera_version")
         val rejected = stringSetPreferencesKey("rejected")
         val done = stringSetPreferencesKey("done")
+        val waiting = stringSetPreferencesKey("waiting")
         val since = longPreferencesKey("since_ms")
         val outputFolder = stringPreferencesKey("output_folder")
         val lightroomFolder = stringPreferencesKey("lightroom_folder")
@@ -77,6 +78,10 @@ class KeeperPrefs(private val context: Context) {
     suspend fun rememberDone(lines: Set<String>) {
         if (!done.first().containsAll(lines)) edit { it[K.done] = (it[K.done] ?: emptySet()) + lines }
     }
+
+    /** Bewerkingen die nog mee moeten, als regels van [nl.markmaaktmedia.keeper.scan.StillToDo]: die blijven in beeld, ook als ze ouder zijn dan de zeven dagen. */
+    val waiting: Flow<Set<String>> = data.map { it[K.waiting] ?: emptySet() }.distinctUntilChanged()
+    suspend fun setWaiting(lines: Set<String>) { if (waiting.first() != lines) edit { it[K.waiting] = lines } }
 
     /** Alles wat later is toegevoegd telt als nieuw. Zeven dagen terug, tenzij er een datum is opgeslagen (dat doet nu niets in de app). */
     val sinceMs: Flow<Long> = data.map { it[K.since] ?: defaultSince }

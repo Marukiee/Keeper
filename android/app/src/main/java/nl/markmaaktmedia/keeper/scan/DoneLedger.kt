@@ -1,7 +1,7 @@
 package nl.markmaaktmedia.keeper.scan
 
-/** Een kopie die er nu staat. [inFolder] is onwaar als hij naar een andere map is verplaatst (dan vonden we hem op zijn id). */
-data class Output(val id: Long, val name: String, val takenMs: Long, val inFolder: Boolean = true)
+/** Een kopie die er nu staat. [inFolder] is onwaar als hij naar een andere map is verplaatst (dan vonden we hem op zijn id); [addedMs] is wanneer hij erbij kwam. */
+data class Output(val id: Long, val name: String, val takenMs: Long, val inFolder: Boolean = true, val addedMs: Long = 0)
 
 /**
  * Welke kopie Keeper van welke foto maakte. Alleen naar de bestandsnaam kijken is niet genoeg: wie een kopie in de Oppo-bewerker opslaat krijgt er een
@@ -30,6 +30,12 @@ object DoneLedger {
     /** De kopieën uit de lijst, om op te zoeken of ze nog bestaan. */
     fun outputIds(lines: Set<String>): Set<Long> = lines.mapNotNull { parse(it).outputId }.toSet()
 
+    /** Per foto (als [key]) die ooit is omgezet de kopieën die Keeper maakte, of ze er nog staan of niet. Leeg bij een regel van versie 0.2.0. */
+    fun copies(lines: Set<String>): Map<String, List<Long>> = lines.map(::parse).groupBy({ it.key }, { it.outputId }).mapValues { (_, ids) -> ids.filterNotNull() }
+
+    /** Is [output] van dit moment? De opnametijd erbij, want na het wissen van de mediadatabase begint Android opnieuw te nummeren. */
+    fun sameMoment(item: MediaItem, output: Output): Boolean = output.takenMs / 1000 == item.takenMs() / 1000 || item.takenMs() == 0L
+
     /**
      * Van welke foto's (als [key]) staat er nog een kopie die Keeper maakte: onder welke naam of in welke map ook, of vervangen door een bewerking in de
      * Galerij? De Galerij geeft die een nieuwe naam (`IMG_<datum>_<tijd>.jpg`) en laat de opnametijd staan. Een Galerij-bewerking die Keeper zelf in de map
@@ -45,8 +51,7 @@ object DoneLedger {
         }.map { it.takenMs }.toSet()
         return snapshot.items.filter { item ->
             val ids = entries[key(item)] ?: return@filter false
-            // De opnametijd erbij, want na het wissen van de mediadatabase begint Android opnieuw te nummeren.
-            ids.any { id -> byId[id]?.let { it.takenMs / 1000 == item.takenMs() / 1000 || item.takenMs() == 0L } == true } || item.takenMs() in edits
+            ids.any { id -> byId[id]?.let { sameMoment(item, it) } == true } || item.takenMs() in edits
         }.map(::key).toSet()
     }
 
@@ -54,11 +59,12 @@ object DoneLedger {
 
     /**
      * De regels voor wat volgens de uitvoermap klaar is. Zo komt ook in de lijst wat een oudere versie van Keeper omzette, zolang de kopie er nog staat.
-     * Een RAW telt hier alleen als hij bewaard is (zie [Classifier.classify]): de naam in de map kan ook van een JPG komen.
+     * Een RAW telt hier alleen als hij bewaard is (zie [Classifier.classify]): de naam in de map kan ook van een JPG komen. Ook wat door zijn leeftijd uit beeld
+     * is telt mee ([Snapshot.older]), anders zou het na het verwijderen van zijn kopie als nooit omgezet terugkomen.
      */
     fun fromFolder(snapshot: Snapshot, kept: Set<String>): Set<String> {
         val byName = snapshot.outputs.filter { it.inFolder }.groupBy { it.name.lowercase() }
-        return Classifier.classify(snapshot.items, snapshot.probes, emptySet(), kept, snapshot.doneNames, snapshot.lightroomFolder)
+        return Classifier.classify((snapshot.items + snapshot.older).distinctBy { it.id }, snapshot.probes, emptySet(), kept, snapshot.doneNames, snapshot.lightroomFolder)
             .filter { it.status == Status.Done }
             .flatMap { p -> OutputName.candidates(p.item, snapshot.lightroomFolder).flatMap { byName[it.lowercase()].orEmpty() }.map { line(p.item, it.id) } }
             .toSet()

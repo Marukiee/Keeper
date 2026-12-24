@@ -42,7 +42,11 @@ data class Decisions(val kept: Set<String> = emptySet(), val skipped: Set<String
          * Onder welke naam het vinkje van een klare Lightroom-export of Galerij-bewerking op de bewaarlijst staat. Een export heet hetzelfde als de
          * camera-JPG waar hij van komt, dus onder de gewone naam zou de keuze ook voor die foto gelden. Een bestandsnaam heeft nooit een schuine streep.
          */
-        fun editKey(name: String) = "edit/$name"
+        fun editKey(name: String) = EDIT + name
+
+        fun isEditKey(key: String) = key.startsWith(EDIT)
+
+        private const val EDIT = "edit/"
     }
 }
 

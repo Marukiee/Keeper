@@ -28,6 +28,8 @@ data class Snapshot(
     val outputs: List<Output>,
     val lightroomFolder: String,
     val sinceMs: Long,
+    /** Bewaarde foto's van vóór [sinceMs], ook die niet meer in beeld zijn omdat ze al eens zijn omgezet (zie [StillToDo]). */
+    val older: List<MediaItem> = emptyList(),
 ) {
     /** De namen in de uitvoermap, zodat een foto niet twee keer klaargemaakt wordt. */
     val doneNames: Set<String> = outputs.filter { it.inFolder }.map { it.name }.toSet()
@@ -43,7 +45,12 @@ class MediaScanner(private val context: Context, private val prefs: KeeperPrefs)
     /** De kop van een JPEG verandert niet zolang id en grootte gelijk zijn, dus die wordt maar één keer gelezen. */
     private val probes = ConcurrentHashMap<Long, Pair<Long, Probe>>()
 
-    private data class ScanKey(val generation: Long, val since: Long, val lightroom: String, val output: String, val cshot: Boolean)
+    private data class ScanKey(
+        val generation: Long, val since: Long, val lightroom: String, val output: String, val cshot: Boolean, val kept: Set<String>, val waiting: Set<String>,
+    )
+
+    /** Wat van vóór de zeven dagen sinds het openen van de app in beeld is geweest, zie [StillToDo.inView]. */
+    private val shown = HashSet<Long>()
 
     /**
      * De scan loopt maximaal één keer tegelijk en wordt overgeslagen als er sinds de vorige niets in MediaStore is veranderd (dat zegt de
@@ -55,33 +62,57 @@ class MediaScanner(private val context: Context, private val prefs: KeeperPrefs)
             val lightroom = prefs.lightroomFolder.first()
             val output = prefs.outputFolder.first()
             val cshot = prefs.includeCshot.first()
+            val kept = prefs.cameraVersion.first()
+            val waiting = prefs.waiting.first()
             val generation = runCatching { MediaStore.getGeneration(context, MediaStore.VOLUME_EXTERNAL) }.getOrDefault(-1L)
-            val key = ScanKey(generation, since, lightroom, output, cshot)
+            val key = ScanKey(generation, since, lightroom, output, cshot, kept, waiting)
             last?.let { (was, snapshot) -> if (generation >= 0 && was == key) return@withContext snapshot }
             // Is er iets niet te lezen, dan is deze uitkomst niet af: wel gebruiken, niet bewaren. Anders bleef een HDR-foto als gewone JPG gelden tot er iets in
             // MediaStore veranderde, en ging hij op volle grootte als kopie mee.
             var complete = true
             val failed = { complete = false }
-            val items = query(since, lightroom, cshot, failed)
+            val done = prefs.done.first()
+            val outputs = outputs(output, DoneLedger.outputIds(done), failed)
+            val older = older(since, lightroom, cshot, kept, waiting, failed)
+            val stillToDo = StillToDo.inView(older, outputs, done, lightroom, since, shown)
+            shown += stillToDo.map { it.id }
+            val items = query(since, lightroom, cshot, failed) + stillToDo
             val probed = items
                 // Ook Galerij-bewerkingen: die van de Oppo houden de gain map van het origineel (gemeten), dus ze moeten net als een camera-JPG naar SDR.
                 .filter { it.isJpeg && !Classifier.isIgnored(it) && !it.relativePath.startsWith(lightroom, ignoreCase = true) }
                 .associate { it.id to probe(it, failed) }
             // Wat niet meer in de lijst staat, hoeft niet bewaard te blijven.
             probes.keys.retainAll(probed.keys)
-            Snapshot(items, probed, outputs(output, DoneLedger.outputIds(prefs.done.first()), failed), lightroom, since).also { if (complete) last = key to it }
+            Snapshot(items, probed, outputs, lightroom, since, older).also { if (complete) last = key to it }
         }
     }
 
     /** [failed] wordt aangeroepen als MediaStore geen antwoord geeft; net zo bij [outputs] en [probe]. */
-    private fun query(sinceMs: Long, lightroom: String, includeCshot: Boolean, failed: () -> Unit): List<MediaItem> {
-        val selection = buildString {
-            append("${C.MIME_TYPE} LIKE 'image/%' AND ${C.DATE_ADDED} >= ? AND (${C.RELATIVE_PATH} LIKE ? OR ${C.RELATIVE_PATH} LIKE ?)")
-            if (!includeCshot) append(" AND ${C.RELATIVE_PATH} NOT LIKE 'DCIM/Camera/Cshot%'")
-        }
-        val args = arrayOf((sinceMs / 1000).toString(), "DCIM/Camera/%", "$lightroom%")
+    private fun query(sinceMs: Long, lightroom: String, includeCshot: Boolean, failed: () -> Unit): List<MediaItem> =
+        items("${C.DATE_ADDED} >= ? AND (${C.RELATIVE_PATH} LIKE ? OR ${C.RELATIVE_PATH} LIKE ?)", listOf((sinceMs / 1000).toString(), "DCIM/Camera/%", "$lightroom%"), includeCshot, failed)
+
+    /**
+     * Wat er van vóór [sinceMs] nog bewaard is: camera-foto's op naam (een export heet net zo, en die is niet zelf gekozen), en op id de bewerkingen en wat al in
+     * beeld was ([shown], ook als Mark hem net uitzette). Of ze in beeld horen, bepaalt [StillToDo.inView].
+     */
+    private fun older(sinceMs: Long, lightroom: String, includeCshot: Boolean, kept: Set<String>, waiting: Set<String>, failed: () -> Unit): List<MediaItem> {
+        val before = (sinceMs / 1000).toString()
+        val cameraPhotos = kept.filterNot(Decisions::isEditKey).chunked(500).flatMap { names ->
+            items("${C.DATE_ADDED} < ? AND ${C.RELATIVE_PATH} LIKE ? AND ${C.DISPLAY_NAME} IN (${names.joinToString(",") { "?" }})", listOf(before, "DCIM/Camera/%") + names, includeCshot, failed)
+        }.filterNot { Classifier.isGalleryEdit(it.name) }
+        val byId = (StillToDo.waitingIds(waiting) + shown).chunked(500).flatMap { ids ->
+            items(
+                "${C.DATE_ADDED} < ? AND (${C.RELATIVE_PATH} LIKE ? OR ${C.RELATIVE_PATH} LIKE ?) AND ${C._ID} IN (${ids.joinToString(",")})",
+                listOf(before, "DCIM/Camera/%", "$lightroom%"), includeCshot, failed,
+            )
+        }.filter { it.id in shown || StillToDo.line(it) in waiting }
+        return (cameraPhotos + byId).distinctBy { it.id }
+    }
+
+    private fun items(where: String, args: List<String>, includeCshot: Boolean, failed: () -> Unit): List<MediaItem> {
+        val selection = "${C.MIME_TYPE} LIKE 'image/%' AND $where" + if (includeCshot) "" else " AND ${C.RELATIVE_PATH} NOT LIKE 'DCIM/Camera/Cshot%'"
         val out = ArrayList<MediaItem>()
-        context.contentResolver.query(files, PROJECTION, selection, args, "${C.DATE_TAKEN} DESC")?.use { cur ->
+        context.contentResolver.query(files, PROJECTION, selection, args.toTypedArray(), "${C.DATE_TAKEN} DESC")?.use { cur ->
             while (cur.moveToNext()) {
                 out += MediaItem(
                     id = cur.getLong(0), name = cur.getString(1).orEmpty(), relativePath = cur.getString(2).orEmpty(),
@@ -100,8 +131,8 @@ class MediaScanner(private val context: Context, private val prefs: KeeperPrefs)
     private fun outputs(folder: String, known: Set<Long>, failed: () -> Unit): List<Output> {
         val out = ArrayList<Output>()
         fun read(selection: String, args: Array<String>?, inFolder: Boolean) {
-            context.contentResolver.query(files, arrayOf(C._ID, C.DISPLAY_NAME, C.DATE_TAKEN), "$selection AND $VISIBLE", args, null)?.use {
-                while (it.moveToNext()) out += Output(it.getLong(0), it.getString(1) ?: continue, it.getLong(2), inFolder)
+            context.contentResolver.query(files, arrayOf(C._ID, C.DISPLAY_NAME, C.DATE_TAKEN, C.DATE_ADDED), "$selection AND $VISIBLE", args, null)?.use {
+                while (it.moveToNext()) out += Output(it.getLong(0), it.getString(1) ?: continue, it.getLong(2), inFolder, it.getLong(3) * 1000)
             } ?: failed()
         }
         read("${C.RELATIVE_PATH} LIKE ?", arrayOf("$folder%"), true)

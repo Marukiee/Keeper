@@ -19,6 +19,7 @@ import nl.markmaaktmedia.keeper.scan.DoneLedger
 import nl.markmaaktmedia.keeper.scan.JpegQuality
 import nl.markmaaktmedia.keeper.scan.Photo
 import nl.markmaaktmedia.keeper.scan.Snapshot
+import nl.markmaaktmedia.keeper.scan.StillToDo
 import nl.markmaaktmedia.keeper.scan.Summary
 
 data class UiState(
@@ -38,12 +39,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     val state: StateFlow<UiState> = combine(snapshot, choices(), sizeEstimate()) { snap, choices, estimate ->
         if (snap == null) UiState() else {
-            val photos = Classifier.classify(snap.items, snap.probes, choices.skipped, choices.kept, snap.doneNames, snap.lightroomFolder, choices.rejected, DoneLedger.stillThere(snap, choices.done))
+            val photos = classify(snap, choices)
             UiState(false, photos, Classifier.summarize(photos, estimate.bitsPerPixel, estimate.autoResolution, estimate.keepsHdr), snap.sinceMs)
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, UiState())
 
     private class Choices(val skipped: Set<String>, val kept: Set<String>, val rejected: Set<String>, val done: Set<String>)
+
+    private fun classify(snap: Snapshot, choices: Choices) =
+        Classifier.classify(snap.items, snap.probes, choices.skipped, choices.kept, snap.doneNames, snap.lightroomFolder, choices.rejected, DoneLedger.stillThere(snap, choices.done))
 
     private fun choices() = combine(graph.prefs.skipped, graph.prefs.cameraVersion, graph.prefs.rejected, graph.prefs.done, ::Choices)
 
@@ -62,10 +66,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val snap = graph.scanner.scan()
             snapshot.value = snap
             // Onthouden welke kopieën er nu staan, zodat een foto klaar blijft als zijn kopie later bewerkt of verplaatst wordt.
-            val kept = graph.prefs.cameraVersion.first()
+            val choices = choices().first()
             // Lukt het opslaan niet (de opslag is vol), dan werkt de app gewoon door; de volgende keer komt het alsnog in de lijst.
             try {
-                graph.prefs.rememberDone(withContext(Dispatchers.Default) { DoneLedger.fromFolder(snap, kept) })
+                graph.prefs.rememberDone(withContext(Dispatchers.Default) { DoneLedger.fromFolder(snap, choices.kept) })
+                // En welke bewerkingen nog mee moeten, zodat ze na zeven dagen niet uit beeld vallen.
+                val before = graph.prefs.waiting.first()
+                graph.prefs.setWaiting(withContext(Dispatchers.Default) { StillToDo.waiting(before, classify(snap, choices)) })
             } catch (e: java.io.IOException) {
                 android.util.Log.w("KeeperConvert", "kon niet onthouden wat al klaar is", e)
             }
