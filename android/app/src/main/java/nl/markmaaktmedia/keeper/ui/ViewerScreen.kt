@@ -212,6 +212,8 @@ fun ViewerScreen(
     LaunchedEffect(pager.currentPage) { zoomed = false }
     val current = list[pager.currentPage.coerceIn(0, list.lastIndex)]
     val strengthOpen = optionsOn && current.hdr
+    // Op zijn kant laat het paneel bijna niets over voor de foto; het voorbeeld met de gekozen sterkte blijft wel.
+    val panelFits = !isLowScreen()
     // De sterkte die de schuif nu toont: wat je sleept, anders wat voor deze foto is opgeslagen (of de standaard). Per foto opnieuw, zodat een volgende foto
     // meteen met zijn eigen sterkte begint en het voorbeeld niet eerst op die van de vorige wordt uitgerekend.
     var dragged by remember(current.item.id) { mutableStateOf<Int?>(null) }
@@ -341,6 +343,7 @@ fun ViewerScreen(
                     DropdownMenuItem(
                         text = { Text(stringResource(if (optionsOn) R.string.viewer_options_hide else R.string.viewer_options_show)) },
                         // Het paneel staat alleen onder een HDR-JPG (alleen die heeft een gain map om te schuiven); de keuze geldt voor alle foto's.
+                        enabled = panelFits,
                         onClick = { menuOpen = false; scope.launch { strengthPrefs.setViewerOptions(!optionsOn) } },
                     )
                 }
@@ -416,7 +419,7 @@ fun ViewerScreen(
         }
         // Het paneel staat boven de kop en de knoppen: bewaren en niet bewaren blijven dus gewoon bereikbaar tijdens het doorvegen.
         Column(Modifier.graphicsLayer(block = barsFade).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (strengthOpen) HdrStrengthPanel(
+            if (strengthOpen && panelFits) HdrStrengthPanel(
                 percent = liveStrength,
                 defaultPercent = defaultStrength,
                 keepHdr = keepNow,
@@ -594,7 +597,8 @@ private fun ZoomablePhoto(
         Modifier
             .fillMaxSize()
             .clipToBounds()
-            .onSizeChanged { box = it }
+            // Na het draaien van het scherm kan de verschuiving van een ingezoomde foto buiten de rand vallen.
+            .onSizeChanged { box = it; offset = clamp(offset, scale) }
             .pointerInput(Unit) {
                 detectTapGestures(onDoubleTap = { tap ->
                     // Uitzoomen gaat terug naar het geheel; inzoomen houdt het getikte punt onder je vinger.

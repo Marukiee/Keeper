@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -645,25 +646,29 @@ private fun BottomBar(
         Crossfade(selecting, label = "bottomBar") { isSelecting ->
             if (isSelecting) {
                 val none = picked.isEmpty()
+                val decide: @Composable RowScope.() -> Unit = {
+                    PrimaryPillButton(
+                        stringResource(R.string.viewer_discard), onReject, Modifier.weight(1f), icon = KeeperIcons.Close, enabled = !none,
+                        container = MaterialTheme.colorScheme.surfaceContainerHighest, content = MaterialTheme.colorScheme.onSurface,
+                    )
+                    PrimaryPillButton(
+                        stringResource(R.string.viewer_keep), onKeep, Modifier.weight(1f), icon = KeeperIcons.Check, enabled = !none,
+                        container = KeptGreen, content = Color.White,
+                    )
+                }
+                // Op zijn kant is er geen hoogte voor twee regels, wel breedte voor één.
+                val low = isLowScreen()
                 Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (low) 10.dp else 0.dp)) {
                         KeeperIconButton(KeeperIcons.Close, stringResource(R.string.gallery_deselect_all), onClear, size = 44, iconSize = 20, background = MaterialTheme.colorScheme.surfaceContainerHighest)
                         Text(
                             if (none) stringResource(R.string.gallery_pick_hint) else stringResource(R.string.gallery_picked, picked.size),
                             style = MaterialTheme.typography.titleMedium, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 14.dp),
                         )
+                        if (low) decide()
                         KeeperIconButton(KeeperIcons.Delete, stringResource(R.string.review_trash), onTrash, size = 44, iconSize = 20, enabled = !none, tint = MaterialTheme.colorScheme.error)
                     }
-                    Row(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        PrimaryPillButton(
-                            stringResource(R.string.viewer_discard), onReject, Modifier.weight(1f), icon = KeeperIcons.Close, enabled = !none,
-                            container = MaterialTheme.colorScheme.surfaceContainerHighest, content = MaterialTheme.colorScheme.onSurface,
-                        )
-                        PrimaryPillButton(
-                            stringResource(R.string.viewer_keep), onKeep, Modifier.weight(1f), icon = KeeperIcons.Check, enabled = !none,
-                            container = KeptGreen, content = Color.White,
-                        )
-                    }
+                    if (!low) Row(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), content = decide)
                 }
             } else {
                 Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

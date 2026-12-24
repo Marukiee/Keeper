@@ -28,8 +28,10 @@
         android:supportsRtl="false"
         android:theme="@style/Theme.Keeper">
 
+        <!-- Draaien bouwt het scherm niet opnieuw op: Compose past zich zelf aan, en de grote foto, de selectie en een open vraag blijven staan. -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
