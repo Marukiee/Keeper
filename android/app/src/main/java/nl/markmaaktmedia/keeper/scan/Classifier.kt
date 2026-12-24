@@ -86,7 +86,7 @@ object Classifier {
             }
             Photo(
                 item, status, hdr, item.name in rejected, edit, editIds, markedKept = isDone && keptKeys.any { it in kept }, outputElsewhere = isDone && !inFolder,
-                defaultsOn = lightroom || galleryCopy, keptKeys = keptKeys,
+                defaultsOn = lightroom || galleryCopy, keptKeys = keptKeys, hasVideo = probes[item.id]?.hasVideo == true,
             )
         }.sortedByDescending { it.item.dateTakenMs.takeIf { t -> t > 0 } ?: it.item.dateAddedMs }
     }

@@ -21,8 +21,8 @@ data class MediaItem(
     val megapixels get() = width.toLong() * height / 1_000_000.0
 }
 
-/** Wat de kop van een JPEG zegt over HDR. Per bestand vastgesteld, nooit aangenomen. */
-data class Probe(val hasGainMap: Boolean, val hasMpf: Boolean = false, val width: Int = 0, val height: Int = 0)
+/** Wat de kop van een JPEG zegt over HDR, en of er een filmpje achter de foto zit ([hasVideo], een live foto). Per bestand vastgesteld, nooit aangenomen. */
+data class Probe(val hasGainMap: Boolean, val hasMpf: Boolean = false, val width: Int = 0, val height: Int = 0, val hasVideo: Boolean = false)
 
 enum class Status {
     /** JPG met gain map: wordt omgezet naar SDR. */
@@ -78,6 +78,8 @@ data class Photo(
     val defaultsOn: Boolean = status == Status.LightroomExport || status == Status.GalleryEdit || status == Status.Skipped,
     /** Onder welke namen Bewaren van deze foto op de bewaarlijst kan staan; een nieuwe keuze komt onder de eerste. Zie [Decisions.editKey]. */
     val keptKeys: List<String> = listOf(item.name),
+    /** Een live foto: de omzetting neemt het filmpje niet mee, dus het origineel blijft altijd staan (zie `OriginalsHiding`). */
+    val hasVideo: Boolean = false,
 ) {
     /** Gaat mee naar de uitvoermap. */
     val goesAlong get() = status in ALONG

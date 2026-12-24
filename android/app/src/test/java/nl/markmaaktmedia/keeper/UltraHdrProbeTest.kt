@@ -55,6 +55,25 @@ class UltraHdrProbeTest {
         assertFalse(UltraHdrProbe.probe(ByteArrayInputStream(jpeg(null, mpf = false))).hasGainMap)
     }
 
+    private fun hasVideo(xmp: String?) = UltraHdrProbe.probe(ByteArrayInputStream(jpeg(xmp, mpf = true))).hasVideo
+
+    @Test fun findsTheVideoOfALivePhoto() {
+        assertTrue(hasVideo("<rdf:Description Camera:MotionPhoto=\"1\" Camera:MotionPhotoVersion=\"1\"/>"))
+        assertTrue(hasVideo("<rdf:Description GCamera:MotionPhoto='1'/>"))
+        assertTrue(hasVideo("<GCamera:MotionPhoto>1</GCamera:MotionPhoto>"))
+        assertTrue(hasVideo("<rdf:Description GCamera:MicroVideo=\"1\" GCamera:MicroVideoOffset=\"4022143\"/>"))
+        assertTrue(hasVideo("<Container:Item\n  Item:Semantic=\"MotionPhoto\"\n  Item:Mime=\"video/mp4\"/>"))
+        assertTrue(hasVideo("<Item:Semantic>MotionPhoto</Item:Semantic>"))
+    }
+
+    @Test fun anOrdinaryPhotoHasNoVideo() {
+        assertFalse(hasVideo(null))
+        // De XMP zoals de Oppo hem bij een gewone HDR-foto schrijft: ook een Container met items.
+        assertFalse(hasVideo("<rdf:Description hdrgm:Version=\"1.0\"><Container:Item Item:Semantic=\"Primary\" Item:Mime=\"image/jpeg\"/><Container:Item Item:Semantic=\"GainMap\" Item:Length=\"227353\"/>"))
+        assertFalse(hasVideo("<rdf:Description Camera:MotionPhoto=\"0\" Camera:MotionPhotoVersion=\"1\"/>"))
+        assertFalse(hasVideo("<rdf:Description Camera:MotionPhotoVersion=\"1\" GCamera:MicroVideoVersion=\"1\"/>"))
+    }
+
     @Test fun garbageIsNotAGainMap() {
         assertFalse(UltraHdrProbe.probe(ByteArrayInputStream(byteArrayOf(1, 2, 3))).hasGainMap)
         assertFalse(UltraHdrProbe.probe(ByteArrayInputStream(ByteArray(0))).hasGainMap)

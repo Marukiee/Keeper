@@ -40,6 +40,13 @@ class OriginalsHidingTest {
         assertTrue(eligible(photo(path = "DCIM/Camera/2026/")))
     }
 
+    @Test fun `een live foto blijft staan, want het filmpje zit niet in de uitvoer`() {
+        assertFalse(eligible(photo().copy(hasVideo = true)))
+        assertFalse(eligible(photo(status = Status.AsIs).copy(hasVideo = true), How.Copy))
+        assertTrue(OriginalsHiding.eligibleDone(photo(status = Status.Done)))
+        assertFalse(OriginalsHiding.eligibleDone(photo(status = Status.Done).copy(hasVideo = true)))
+    }
+
     @Test fun `een favoriet blijft staan`() {
         assertFalse(eligible(photo(favorite = true)))
     }

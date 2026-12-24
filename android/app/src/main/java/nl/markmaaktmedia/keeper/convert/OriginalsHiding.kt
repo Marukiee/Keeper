@@ -49,7 +49,7 @@ object OriginalsHiding {
      *
      * Alleen camera-JPG's uit DCIM die Keeper in deze run zelf schreef (omgezet of byte voor byte gekopieerd) en die geen favoriet zijn. Nooit een RAW
      * (de camera-versie in de uitvoer vervangt de RAW niet), nooit een Lightroom-export of Galerij-bewerking (dat zijn Mark's eigen resultaten, ze
-     * staan buiten DCIM en worden ook door Opruimen met rust gelaten), en alleen als het een hele run was: bij "alleen deze foto" en "nieuwe versie" is
+     * staan buiten DCIM en worden ook door Opruimen met rust gelaten), nooit een live foto (het filmpje zit niet in de uitvoer), en alleen als het een hele run was: bij "alleen deze foto" en "nieuwe versie" is
      * Mark nog aan het uitproberen en heeft hij het origineel nog nodig.
      */
     fun eligible(photo: Photo, how: How, wholeRun: Boolean): Boolean =
@@ -58,14 +58,14 @@ object OriginalsHiding {
             (photo.status == Status.Convert || photo.status == Status.AsIs) &&
             photo.item.isJpeg && !photo.item.isDng &&
             photo.item.relativePath.startsWith("DCIM/") &&
-            !photo.item.isFavorite
+            !photo.item.isFavorite && !photo.hasVideo
 
     /**
      * Mag het origineel van een foto die al klaar is op verzoek naar de prullenbak ("Originelen opruimen")? Dezelfde smalle regels als [eligible], zonder dat het
-     * een hele run hoeft te zijn: alleen camera-JPG's uit DCIM die geen favoriet zijn, nooit een RAW, Lightroom-export of Galerij-bewerking, en niet als de uitvoer
+     * een hele run hoeft te zijn: alleen camera-JPG's uit DCIM die geen favoriet zijn, nooit een RAW, Lightroom-export, Galerij-bewerking of live foto, en niet als de uitvoer
      * niet meer onder zijn eigen naam in de map staat. Of die er echt is en klopt, controleert [OriginalsHider.verify] vlak voor het verbergen.
      */
-    fun eligibleDone(photo: Photo): Boolean = isDone(photo) && photo.item.isJpeg && !photo.item.isDng && !Classifier.isGalleryEdit(photo.item.name)
+    fun eligibleDone(photo: Photo): Boolean = isDone(photo) && photo.item.isJpeg && !photo.item.isDng && !photo.hasVideo && !Classifier.isGalleryEdit(photo.item.name)
 
     /**
      * Mag deze RAW op verzoek mee met "Originelen opruimen"? Alleen als Mark de schakelaar in de vraag zelf aanzet (2026-12-17, zijn keuze): de kopie is de

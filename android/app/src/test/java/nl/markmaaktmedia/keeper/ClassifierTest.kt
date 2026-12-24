@@ -33,6 +33,12 @@ class ClassifierTest {
         assertEquals(Status.Convert, r[a.name]); assertEquals(Status.AsIs, r[b.name])
     }
 
+    @Test fun aLivePhotoIsRecognisedFromItsProbe() {
+        val live = item("IMG20261114120713.jpg"); val plain = item("IMG20261114120816.jpg")
+        val r = Classifier.classify(listOf(live, plain), mapOf(live.id to Probe(true, hasVideo = true), plain.id to Probe(true)), emptySet(), emptySet(), emptySet(), "Pictures/AdobeLightroom/")
+        assertEquals(mapOf(live.name to true, plain.name to false), r.associate { it.item.name to it.hasVideo })
+    }
+
     @Test fun trashedAndImmichAreIgnored() {
         val r = run(listOf(item(".trashed-1234-IMG1.jpg"), item("IMG1.jpg", path = "DCIM/Immich/")))
         assertEquals(emptyMap<String, Status>(), r)

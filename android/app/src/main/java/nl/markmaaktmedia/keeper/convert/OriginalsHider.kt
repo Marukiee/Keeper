@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import nl.markmaaktmedia.keeper.data.KeeperPrefs
 import nl.markmaaktmedia.keeper.scan.MediaScanner
+import nl.markmaaktmedia.keeper.scan.UltraHdrProbe
 
 /**
  * Het origineel uit de feed halen zodra de uitvoer er is ("Originelen verbergen"). Keeper wist hier nooit zelf iets: het origineel gaat naar de
@@ -98,7 +99,7 @@ class OriginalsHider(private val context: Context, private val prefs: KeeperPref
         // De uitvoer is er (rijen die nog bezig zijn komen niet terug uit deze vraag), even groot als geschreven, en niet leeg.
         val output = row(e.outputId)
         val outputOk = output != null && output.size > 0 && output.size == e.outputSize
-        originalOk && outputOk && readable(e, original!!) && (!e.hdr || hasGainMap(e.outputId))
+        originalOk && outputOk && readable(e, original!!) && (!e.hdr || hasGainMap(e.outputId)) && !hasVideo(e.originalId)
     } catch (_: Exception) {
         false
     }
@@ -110,6 +111,12 @@ class OriginalsHider(private val context: Context, private val prefs: KeeperPref
         pfd.use { BitmapFactory.decodeFileDescriptor(it.fileDescriptor, null, opts) }
         return OriginalsHiding.outputMatches(opts.outWidth, opts.outHeight, original.width, original.height)
     }
+
+    /**
+     * Een live foto blijft staan: zijn filmpje zit niet in de uitvoer. De scan weet het al, maar die kan een bestand niet hebben kunnen lezen, en de lijst kan nog
+     * van een versie zijn die er niet op lette. Is de kop niet te lezen, dan blijft het origineel ook staan.
+     */
+    private fun hasVideo(id: Long): Boolean = resolver.openInputStream(MediaScanner.imageUri(id))?.use { UltraHdrProbe.probe(it).hasVideo } ?: true
 
     private fun hasGainMap(id: Long): Boolean =
         UltraHdrReader.read {

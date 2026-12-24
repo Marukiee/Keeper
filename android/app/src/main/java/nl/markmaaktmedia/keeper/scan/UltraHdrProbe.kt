@@ -3,13 +3,20 @@ package nl.markmaaktmedia.keeper.scan
 import java.io.InputStream
 
 /**
- * Leest alleen de kopsegmenten van een JPEG, tot de eerste scan, en zegt of er een gain map in zit.
- * Een Ultra HDR-bestand heeft een MPF-segment (APP2) en hdrgm in de XMP (APP1) van het hoofdbeeld.
+ * Leest alleen de kopsegmenten van een JPEG, tot de eerste scan, en zegt of er een gain map in zit en of het een live foto is.
+ * Een Ultra HDR-bestand heeft een MPF-segment (APP2) en hdrgm in de XMP (APP1) van het hoofdbeeld. Een live foto (Android's "Motion Photo") heeft een
+ * filmpje achter de foto en zegt dat in dezelfde XMP.
  * Meer dan een paar tientallen kB wordt nooit gelezen, dus honderden foto's scannen blijft snel.
  */
 object UltraHdrProbe {
     private const val XMP_ID = "http://ns.adobe.com/xap/1.0/\u0000"
     private const val MAX_SEGMENT = 256 * 1024
+
+    /**
+     * Android's "Motion Photo format 1.0": `Camera:MotionPhoto="1"` en een item met `Semantic="MotionPhoto"`; ouder is `GCamera:MicroVideo="1"`. Als attribuut of als
+     * element geschreven. Alleen de waarde 1 telt: de woorden zelf staan ook in namen als `MotionPhotoVersion`.
+     */
+    private val VIDEO = Regex("""(?::(?:MotionPhoto|MicroVideo)\s*(?:=\s*["']|>\s*)1\s*["'<])|(?::Semantic\s*(?:=\s*["']|>\s*)MotionPhoto\s*["'<])""")
 
     /**
      * [fileSize] is nodig om te zien of het tweede beeld van de MPF-kop er echt is: een bestand dat alleen het
@@ -20,6 +27,7 @@ object UltraHdrProbe {
         if (ins.read() != 0xFF || ins.read() != 0xD8) return Probe(hasGainMap = false)
         var hdrgm = false
         var mpf = false
+        var video = false
         var secondImageEnd = -1L
         var width = 0
         var height = 0
@@ -39,8 +47,11 @@ object UltraHdrProbe {
             val payload = ByteArray(size)
             if (!ins.readFully(payload)) break
             when {
-                marker == 0xE1 && payload.startsWithText(XMP_ID) ->
-                    if (String(payload, Charsets.ISO_8859_1).contains("hdrgm:")) hdrgm = true
+                marker == 0xE1 && payload.startsWithText(XMP_ID) -> {
+                    val xmp = String(payload, Charsets.ISO_8859_1)
+                    if (xmp.contains("hdrgm:")) hdrgm = true
+                    if (VIDEO.containsMatchIn(xmp)) video = true
+                }
                 marker == 0xE2 && payload.startsWithText("MPF\u0000") -> {
                     mpf = true
                     secondImageEnd = mpfSecondImageEnd(payload, payloadStart) ?: -1L
@@ -51,7 +62,7 @@ object UltraHdrProbe {
                 }
             }
         }
-        return Probe(hasGainMap = hdrgm && mpf && secondImageEnd in 1..fileSize, hasMpf = mpf, width = width, height = height)
+        return Probe(hasGainMap = hdrgm && mpf && secondImageEnd in 1..fileSize, hasMpf = mpf, width = width, height = height, hasVideo = video)
     }
 
     /** Waar het tweede beeld van de MPF-directory ophoudt, als absolute positie in het bestand. */
